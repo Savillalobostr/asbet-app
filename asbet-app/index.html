@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1f4d3a">
+<title>Agropecuaria ASBET</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icono-192.png">
+<link rel="apple-touch-icon" href="icono-192.png">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px system-ui, sans-serif; background: #f2f5f1; color: #17241c; }
+  header { background: #1f4d3a; color: #fff; padding: 12px 16px; font-size: 20px; font-weight: 700; }
+  #app { display: flex; align-items: flex-start; }
+  nav { display: flex; flex-direction: column; flex: 0 0 170px; background: #1f4d3a; position: sticky; top: 0; min-height: 100vh; }
+  nav button { background: none; color: #cfe0d6; border: 0; border-left: 5px solid transparent; border-radius: 0; text-align: left; padding: 16px 12px; }
+  nav button.on { color: #fff; border-color: #f2b705; background: #163a2b; }
+  main { flex: 1; min-width: 0; padding: 12px; }
+  @media (max-width: 600px) { nav { flex-basis: 92px; } nav button { font-size: 13px; padding: 16px 6px; } }
+  h3 { margin: 20px 0 8px; }
+  input, select, button { font: inherit; padding: 10px; border: 1px solid #b9c8bd; border-radius: 8px; max-width: 100%; }
+  button { background: #1f4d3a; color: #fff; cursor: pointer; }
+  form { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; align-items: end; }
+  label { display: grid; gap: 2px; font-size: 13px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; }
+  .card { background: #fff; border: 2px solid #dde5de; border-radius: 10px; padding: 6px; align-content: start; font-size: 14px; }
+  .card.on { border-color: #f2b705; background: #fff8e1; }
+  .card b { font-size: 17px; }
+  .card input { width: 100%; text-align: center; font-size: 22px; }
+  input:focus::placeholder { color: transparent; }
+  .barra { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 0; }
+  .mini { width: 70px; height: 52px; object-fit: cover; border-radius: 6px; font-size: 30px; }
+  .foto { display: flex; align-items: center; justify-content: center; font-size: 46px; background: #e4ede6; }
+  .card img, .card .foto { width: 100%; aspect-ratio: 4/3; object-fit: cover; border-radius: 6px; }
+  .scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; background: #fff; font-size: 14px; }
+  td, th { padding: 8px; border-bottom: 1px solid #dde5de; text-align: left; }
+  dialog { border: 0; border-radius: 12px; padding: 24px; text-align: center; font-size: 20px; max-width: 90vw; }
+  dialog::backdrop { background: rgba(0,0,0,.5); }
+  .bajo { color: #b3261e; font-weight: 700; }
+  #total { font-size: 28px; font-weight: 700; margin: 8px 0; }
+  #aviso { position: fixed; bottom: 12px; left: 12px; right: 12px; background: #f2b705; padding: 12px; border-radius: 8px; display: none; }
+  /* pantalla compacta */
+  body { font-size: 14px; }
+  header { padding: 6px 12px; font-size: 16px; }
+  nav { flex-basis: 120px; }
+  nav button { padding: 10px; }
+  main { padding: 8px; }
+  h3 { margin: 8px 0 4px; }
+  input, select, button { padding: 6px 8px; }
+  td, th { padding: 3px 8px; }
+  td button { padding: 2px 8px; }
+  .grid { grid-template-columns: repeat(auto-fill, minmax(105px, 1fr)); gap: 6px; }
+  .card { padding: 4px; font-size: 12px; line-height: 1.25; }
+  .card b { font-size: 14px; }
+  .card img, .card .foto { aspect-ratio: auto; height: 54px; font-size: 32px; }
+  .card input { font-size: 18px; padding: 2px; }
+  #total { font-size: 22px; }
+  .barra { padding: 4px 0; }
+  .pagos { display: flex; flex-wrap: wrap; gap: 6px; }
+  .pagos input { flex: 1 1 190px; }
+  .pagos button { flex: 1 1 90px; padding: 10px; }
+  .pagos .debe { background: #b3261e; }
+  @media (max-width: 600px) { nav { flex-basis: 82px; } }
+  header { display: flex; align-items: center; gap: 8px; }
+  header img { width: 34px; height: 34px; border-radius: 50%; }
+  header span { flex: 1; }
+  #estado { font-size: 12px; background: #f2b705; color: #17241c; border: 0; }
+  /* celular: menú abajo y tres productos por fila */
+  @media (max-width: 700px) {
+    #app { display: block; }
+    header { padding: 6px 8px; }
+    header span { font-size: 15px; }
+    nav { position: fixed; top: auto; bottom: 0; left: 0; right: 0; z-index: 5; flex-direction: row; min-height: 0; padding-bottom: env(safe-area-inset-bottom); }
+    nav button { flex: 1; min-width: 0; padding: 18px 0; min-height: 60px; font-size: 12px; font-weight: 700; text-align: center; border-left: 0; border-top: 4px solid transparent; }
+    main { padding: 6px 6px 84px; }
+    .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+    .card { min-width: 0; gap: 1px; padding: 3px; font-size: 10px; overflow-wrap: anywhere; }
+    .card b { font-size: 12px; }
+    .card img, .card .foto { height: 48px; font-size: 28px; }
+    .card input { min-width: 0; font-size: 16px; padding: 2px; }
+    td, th { padding: 3px; font-size: 11px; }
+    td button { padding: 2px 4px; font-size: 11px; }
+    .pagos input { flex-basis: 100%; font-size: 16px; }
+    .pagos button { flex-basis: 40%; }
+    #total { font-size: 18px; }
+    #aviso { bottom: 75px; }
+  }
+</style>
+</head>
+<body>
+<header><img src="icono-192.png" alt=""><span>Agropecuaria ASBET</span><button id="estado" onclick="sincronizar()"></button></header>
+<div id="app"><nav></nav>
+<main>Cargando…</main></div>
+<div id="aviso"></div>
+<dialog id="mensaje"><p></p><button onclick="this.closest('dialog').close()">Aceptar</button></dialog>
+
+<script>
+let D, vista = 'Vender', carrito = {}, ocupado = false, desde = '', hasta = '', cliente = '';
+const MEDIOS = ['Efectivo', 'Davivienda', 'Nequi'];
+const ICONOS = { 'Maracuyá': '🟡', 'Cilantro': '🌿', 'Tomate': '🍅', 'Yuca': '🍠', 'Plátano': '🍌', 'Topocho': '🍌', 'Pepino': '🥒', 'Pimentón': '🫑', 'Huevo': '🥚', 'Gallina': '🐔' };
+const imagen = (p, clase = '') => p.Imagen ? '<img class="' + clase + '" src="' + esc(p.Imagen) + '" alt="">' :
+  '<span class="foto ' + clase + '">' + (ICONOS[Object.keys(ICONOS).find(k => p.Nombre.startsWith(k))] || '🧺') + '</span>';
+// Productos que solo se venden en números enteros
+const ENTEROS = ['Gallina', 'Huevo', 'Maracuyá pulpa con pepa', 'Cilantro manojo'];
+const buscar = n => D.productos.find(p => p.Nombre === n);
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const plata = n => '$' + Math.round(Number(n) || 0).toLocaleString('es-CO');
+
+function aviso(t) {
+  const a = $('#aviso'); a.textContent = t; a.style.display = 'block';
+  setTimeout(() => a.style.display = 'none', 4000);
+}
+function mensaje(t) {
+  $('#aviso').style.display = 'none';
+  $('#mensaje p').textContent = t;
+  $('#mensaje').showModal();
+}
+// ---- Trabajo sin señal: todo se guarda primero en el equipo ----
+const guardado = (k, v) => { try { return JSON.parse(localStorage.getItem(k)) ?? v; } catch (e) { return v; } };
+const poner = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+let cola = guardado('cola', []), subiendo = false;
+const fechaHoy = () => new Date().toLocaleDateString('en-CA');
+
+// Refleja en pantalla un registro que todavía no ha subido
+function aplicar({ nombre, d, fecha }) {
+  const linea = (tipo, p, cant, valor, mas) => {
+    D.movimientos.push(Object.assign({ Fecha: fecha, Tipo: tipo, Producto: p.Nombre, Cantidad: cant, ValorUnit: valor, Total: cant * valor, UnidadNegocio: p.UnidadNegocio }, mas));
+    p.Stock += (tipo === 'Venta' || tipo === 'Salida' ? -1 : 1) * cant;
+  };
+  if (nombre === 'venta') d.items.forEach(i => linea('Venta', buscar(i.nombre), i.cant, Number(buscar(i.nombre).Precio),
+    { ID: d.id, Pago: d.pago, Cliente: d.cliente, FechaPago: d.pago === 'Debe' ? '' : fecha }));
+  if (nombre === 'pagar') D.movimientos.filter(m => m.ID === d.ID).forEach(m => { m.Pago = d.pago; m.FechaPago = fecha; });
+  if (nombre === 'movimiento' && buscar(d.Producto)) linea(d.Tipo, buscar(d.Producto), Number(d.Cantidad), Number(d.ValorUnit || buscar(d.Producto).Costo), { UnidadNegocio: d.UnidadNegocio });
+  if (nombre === 'ajustar') Object.assign(buscar(d.Nombre), d);
+}
+
+function estado() {
+  $('#estado').textContent = cola.length ? 'Por subir: ' + cola.length : 'Todo en Drive';
+}
+function repintar() { // no redibuja mientras se está escribiendo
+  estado();
+  if (D && !/INPUT|SELECT/.test(document.activeElement.tagName)) pintar();
+}
+function enviar(nombre, datos, despues) {
+  const a = { uid: crypto.randomUUID(), nombre, d: datos, fecha: fechaHoy() };
+  if (nombre === 'venta') datos.id = a.uid;
+  try { poner('cola', cola.concat(a)); }
+  catch (e) { return mensaje('No se guardó: no hay espacio en el equipo'); }
+  cola.push(a);
+  aplicar(a);
+  try { poner('datos', D); } catch (e) {}
+  if (despues) despues();
+  pintar(); estado();
+  if (nombre !== 'venta') aviso('Guardado');
+  sincronizar();
+}
+
+async function sincronizar() {
+  const cfg = guardado('cfg');
+  if (!cfg || subiendo || !navigator.onLine) return;
+  subiendo = true;
+  const lote = cola.slice(0, 20);
+  try {
+    const r = await (await fetch(cfg.url, { method: 'POST', body: JSON.stringify({ clave: cfg.clave, acciones: lote }) })).json();
+    if (r.error) throw new Error(r.error);
+    cola = cola.filter(a => !lote.some(x => x.uid === a.uid));
+    poner('cola', cola);
+    D = r.datos; D.hoy = fechaHoy();
+    cola.forEach(aplicar);
+    try { poner('datos', D); } catch (e) {}
+    subiendo = false;
+    repintar();
+    if (r.errores.length) mensaje('Drive rechazó: ' + r.errores.join('. ') + '. Quedó anotado en la pestaña APP_Sync');
+    else if (cola.length) sincronizar();
+  } catch (e) {
+    subiendo = false;
+    estado();
+    if (e.message === 'Clave incorrecta') configurar(e.message);
+    else if (!D) $('main').textContent = 'No se pudo conectar. Revise la señal, la dirección y la clave, y toque el botón amarillo.';
+  }
+}
+
+function configurar(nota = '') {
+  const cfg = guardado('cfg', {});
+  $('main').innerHTML = '<h3>Conectar con Google Drive</h3><p>' + esc(nota) + '</p><form id="cfg">' +
+    '<label>Dirección del script (termina en /exec)<input name="url" type="url" required value="' + esc(cfg.url || '') + '"></label>' +
+    '<label>Clave<input name="clave" type="password" required></label><button>Conectar</button></form>';
+}
+
+const tabla = (cab, filas) => '<div class="scroll"><table><tr>' + cab.map(c => '<th>' + c + '</th>').join('') +
+  '</tr>' + filas.map(f => '<tr>' + f.map(c => '<td>' + c + '</td>').join('') + '</tr>').join('') + '</table></div>';
+
+// campo: [nombre, etiqueta, tipo u opciones, valor]
+function formulario(accion, boton, campos, extra = '') {
+  return '<form data-accion="' + accion + '">' + campos.map(([n, et, t = 'text', v = '']) =>
+    '<label>' + et + (Array.isArray(t)
+      ? '<select name="' + n + '">' + t.map(o => '<option>' + esc(o) + '</option>').join('') + '</select>'
+      : '<input name="' + n + '" type="' + t + '" value="' + esc(v) + '" step="any">') + '</label>').join('') +
+    extra + '<button>' + boton + '</button></form>';
+}
+
+const unidades = () => D.unidades.map(u => u.Nombre);
+const productos = () => D.productos.map(p => p.Nombre);
+
+function resumen() {
+  const items = Object.entries(carrito);
+  const valor = ([n, c]) => c * Number(buscar(n).Precio);
+  return '<h3>Venta actual</h3>' + tabla(['Producto', 'Cantidad', 'Valor unitario', 'Valor total', ''], items.map(([n, c]) =>
+    [esc(n), c.toLocaleString('es-CO'), plata(buscar(n).Precio), plata(valor([n, c])), '<button data-quitar="' + esc(n) + '">Quitar</button>'])) +
+    '<div class="barra"><span id="total">Total a pagar ' + plata(items.reduce((t, x) => t + valor(x), 0)) + '</span></div><div class="pagos"><input id="cliente" placeholder="Cliente (obligatorio si debe)" value="' + esc(cliente) + '">' +
+    MEDIOS.concat('Debe').map(m => '<button data-pago="' + m + '"' + (m === 'Debe' ? ' class="debe"' : '') + '>' + m + '</button>').join('') + '</div>';
+}
+
+const vistas = {
+  Vender() {
+    return '<div class="grid">' + D.productos.filter(x => x.Categoria !== 'Insumo').map(x => {
+      const sinPrecio = !(Number(x.Precio) > 0);
+      return '<label class="card' + (carrito[x.Nombre] ? ' on' : '') + '">' + imagen(x) + '<span>' + esc(x.Nombre) + '</span>' +
+        '<b>' + (sinPrecio ? 'Sin precio' : plata(x.Precio)) + '</b><span class="' + (x.Stock > 0 ? '' : 'bajo') + '">Hay ' + x.Stock + ' ' + esc(x.Unidad) + '</span>' +
+        '<input type="number" inputmode="' + (ENTEROS.includes(x.Nombre) ? 'numeric" step="1' : 'decimal" step="0.1') + '" min="0" placeholder="0" aria-label="Cantidad de ' + esc(x.Nombre) + '" data-cant="' + esc(x.Nombre) + '" value="' + (carrito[x.Nombre] || '') + '"' + (sinPrecio ? ' disabled' : '') + '></label>';
+    }).join('') + '</div><div id="venta">' + resumen() + '</div>';
+  },
+  Ventas() {
+    const ventas = {};
+    D.movimientos.filter(m => m.Tipo === 'Venta').forEach(m => {
+      const v = ventas[m.ID] || (ventas[m.ID] = { id: m.ID, fecha: m.Fecha, pago: m.Pago, cliente: m.Cliente, fechaPago: m.FechaPago, detalle: [], total: 0 });
+      v.detalle.push(esc(m.Producto) + ': ' + Number(m.Cantidad).toLocaleString('es-CO') + ' x ' + plata(m.ValorUnit));
+      v.total += Number(m.Total);
+    });
+    const lista = Object.values(ventas).reverse();
+    const suma = l => plata(l.reduce((t, v) => t + v.total, 0));
+    const deudas = lista.filter(v => v.pago === 'Debe');
+    lista.sort((a, b) => (b.pago === 'Debe') - (a.pago === 'Debe'));
+    return '<h3>Vendido hoy: ' + suma(lista.filter(v => v.fecha === D.hoy)) + '</h3><p>Recibido hoy: ' +
+      MEDIOS.map(m => m + ' ' + suma(lista.filter(v => v.pago === m && v.fechaPago === D.hoy))).join(', ') +
+      '</p><p class="bajo">Por cobrar: ' + suma(deudas) + '</p>' +
+      tabla(['Fecha', 'Cliente', 'Productos', 'Total', 'Pago'], lista.map((v, i) => {
+        const rojo = t => v.pago === 'Debe' ? '<span class="bajo">' + t + '</span>' : t;
+        const pago = v.pago !== 'Debe' ? esc(v.pago) : rojo('DEBE') + '<br><select id="pago' + i + '">' + MEDIOS.map(m => '<option>' + m + '</option>').join('') +
+          '</select> <button data-pagar="' + esc(v.id) + '" data-sel="pago' + i + '">Pagado</button>';
+        return [rojo(v.fecha), rojo(esc(v.cliente)), rojo(v.detalle.join('<br>')), rojo(suma([v])), pago];
+      }));
+  },
+  Precios() {
+    return '<h3>Precios y fotos</h3>' + tabla(['Foto', 'Producto', 'Precio de venta', ''], D.productos.filter(p => p.Categoria !== 'Insumo').map((p, i) => [
+      imagen(p, 'mini'), esc(p.Nombre) + ' (' + esc(p.Unidad) + ')<br><label>Cambiar foto<input type="file" accept="image/*" data-foto="' + esc(p.Nombre) + '"></label>',
+      '<input type="number" min="0" placeholder="0" id="precio' + i + '" value="' + (Number(p.Precio) || '') + '" style="width:110px">',
+      '<button data-precio="precio' + i + '" data-nombre="' + esc(p.Nombre) + '">Guardar</button>']));
+  },
+  Almacén() {
+    return '<h3>Ingreso o salida</h3>' + formulario('movimiento', 'Guardar movimiento', [
+        ['Tipo', 'Tipo', ['Ingreso', 'Producción', 'Salida']], ['Producto', 'Producto', productos()],
+        ['Cantidad', 'Cantidad', 'number'], ['ValorUnit', 'Valor unitario (compra)', 'number'],
+        ['UnidadNegocio', 'Unidad de negocio', unidades()], ['Nota', 'Nota']]) +
+      '<h3>Producto nuevo</h3>' + formulario('producto', 'Guardar producto', [
+        ['Nombre', 'Nombre'], ['Categoria', 'Categoría', ['Venta', 'Insumo']], ['Unidad', 'Medida', ['kg', 'und', 'bulto', 'L', 'g', 'cubeta']],
+        ['Costo', 'Costo', 'number'], ['StockMin', 'Stock mínimo', 'number'],
+        ['UnidadNegocio', 'Unidad de negocio', unidades()]]) +
+      '<h3>Inventario</h3>' + tabla(['Producto', 'Existencia', 'Costo', 'Precio'], D.productos.map(p => [esc(p.Nombre),
+        '<span class="' + (p.Stock <= Number(p.StockMin) ? 'bajo' : '') + '">' + p.Stock + ' ' + esc(p.Unidad) + '</span>',
+        plata(p.Costo), plata(p.Precio)]));
+  },
+  Actividades() {
+    const pend = D.actividades.filter(a => a.Estado !== 'Hecha').sort((a, b) => a.Fecha.localeCompare(b.Fecha));
+    return '<h3>Programar</h3>' + formulario('programar', 'Programar', [
+        ['UnidadNegocio', 'Unidad de negocio', unidades()], ['Actividad', 'Actividad (cultivo o animales)'],
+        ['Fecha', 'Primera fecha', 'date', D.hoy], ['Cada', 'Repetir cada (días)', 'number', 7], ['Veces', 'Número de veces', 'number', 1]]) +
+      '<h3>Marcar como hecha</h3>' + (pend.length ? formulario('completar', 'Marcar hecha', [
+        ['Insumo', 'Insumo usado', [''].concat(productos())], ['Cantidad', 'Cantidad usada', 'number'],
+        ['ManoObra', 'Mano de obra ($)', 'number'], ['OtrosCostos', 'Otros costos ($)', 'number'], ['Nota', 'Nota']],
+        '<label>Actividad<select name="ID">' + pend.map(a => '<option value="' + a.ID + '">' + esc(a.Fecha + ' ' + a.UnidadNegocio + ': ' + a.Actividad) + '</option>').join('') + '</select></label>') : '') +
+      '<h3>Pendientes</h3>' + tabla(['Fecha', 'Unidad', 'Actividad'], pend.map(a => [
+        '<span class="' + (a.Fecha < D.hoy ? 'bajo' : '') + '">' + a.Fecha + '</span>', esc(a.UnidadNegocio), esc(a.Actividad)]));
+  },
+  Costos() {
+    const enRango = f => (!desde || f >= desde) && (!hasta || f <= hasta);
+    const filas = unidades().map(u => {
+      const mov = D.movimientos.filter(m => m.UnidadNegocio === u && enRango(m.Fecha));
+      const suma = t => mov.filter(m => m.Tipo === t).reduce((s, m) => s + Number(m.Total), 0);
+      const labor = D.actividades.filter(a => a.UnidadNegocio === u && a.Estado === 'Hecha' && enRango(a.Fecha))
+        .reduce((s, a) => s + Number(a.ManoObra) + Number(a.OtrosCostos), 0);
+      const ins = suma('Salida'), ven = suma('Venta');
+      return [esc(u), plata(ins), plata(labor), plata(ins + labor), plata(ven), plata(ven - ins - labor)];
+    });
+    return '<h3>Nueva unidad de negocio</h3>' + formulario('unidad', 'Guardar unidad',
+        [['Nombre', 'Nombre (ej. Tomate, Ponedoras)'], ['Tipo', 'Tipo', ['Agrícola', 'Pecuaria']]]) +
+      '<h3>Costos por unidad</h3><label>Desde <input type="date" id="desde" value="' + desde + '"></label>' +
+      '<label>Hasta <input type="date" id="hasta" value="' + hasta + '"></label>' +
+      tabla(['Unidad', 'Insumos', 'Labores', 'Costo total', 'Ventas', 'Resultado'], filas);
+  }
+};
+
+function pintar() {
+  $('nav').innerHTML = Object.keys(vistas).map(v => '<button class="' + (v === vista ? 'on' : '') + '" data-vista="' + v + '">' + v + '</button>').join('');
+  $('main').innerHTML = vistas[vista]();
+}
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const d = b.dataset;
+  if (d.vista) vista = d.vista;
+  else if (d.precio) {
+    const precio = Number($('#' + d.precio).value);
+    if (!(precio > 0)) return aviso('Escriba el precio');
+    return enviar('ajustar', { Nombre: d.nombre, Precio: precio });
+  }
+  else if (d.quitar) delete carrito[d.quitar];
+  else if (d.pagar) return enviar('pagar', { ID: d.pagar, pago: $('#' + d.sel).value });
+  else if (d.pago) {
+    const pago = d.pago;
+    const items = Object.entries(carrito).filter(([, c]) => c > 0).map(([nombre, cant]) => ({ nombre, cant }));
+    if (!items.length) return aviso('Escriba la cantidad de algún producto');
+    if (pago === 'Debe' && !cliente.trim()) { $('#cliente').focus(); return aviso('Escriba el nombre de quien debe'); }
+    const total = plata(items.reduce((t, i) => t + i.cant * Number(buscar(i.nombre).Precio), 0));
+    enviar('venta', { items, pago, cliente: cliente.trim() }, () => { carrito = {}; cliente = ''; mensaje('✅ Venta realizada y guardada por ' + total + ' (' + pago + ')'); });
+    return;
+  } else return;
+  pintar();
+});
+// La cantidad pasa a la venta mientras se escribe, sin redibujar los productos
+document.addEventListener('input', e => {
+  const t = e.target, n = t.dataset.cant;
+  if (t.id === 'cliente') cliente = t.value;
+  if (!n) return;
+  if (ENTEROS.includes(n) && t.value && !Number.isInteger(Number(t.value))) t.value = Math.floor(t.value);
+  if (Number(t.value) > 0) carrito[n] = Number(t.value); else delete carrito[n];
+  t.closest('.card').classList.toggle('on', !!carrito[n]);
+  $('#venta').innerHTML = resumen();
+});
+// En los productos enteros no se deja escribir punto ni coma
+document.addEventListener('beforeinput', e => {
+  if (ENTEROS.includes(e.target.dataset.cant) && /[.,]/.test(e.data || '')) {
+    e.preventDefault();
+    aviso('Este producto se vende en números enteros');
+  }
+});
+document.addEventListener('change', e => {
+  const t = e.target;
+  if (t.dataset.foto && t.files[0]) return subirFoto(t.files[0], t.dataset.foto);
+  if (t.id === 'desde') desde = t.value;
+  else if (t.id === 'hasta') hasta = t.value;
+  else return;
+  pintar();
+});
+// Reduce la foto para que quepa en una celda de la hoja
+function subirFoto(archivo, nombre) {
+  const img = new Image();
+  img.onload = () => {
+    let ancho = 400, datos;
+    do {
+      const c = document.createElement('canvas');
+      c.width = ancho; c.height = ancho * img.height / img.width;
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      datos = c.toDataURL('image/jpeg', 0.7);
+      ancho *= 0.8;
+    } while (datos.length > 45000);
+    URL.revokeObjectURL(img.src);
+    enviar('ajustar', { Nombre: nombre, Imagen: datos });
+  };
+  img.onerror = () => aviso('No se pudo leer la foto. Use JPG o PNG');
+  img.src = URL.createObjectURL(archivo);
+}
+
+document.addEventListener('submit', e => {
+  e.preventDefault();
+  if (e.target.id === 'cfg') {
+    poner('cfg', Object.fromEntries(new FormData(e.target)));
+    $('main').textContent = 'Conectando…';
+    return sincronizar();
+  }
+  enviar(e.target.dataset.accion, Object.fromEntries(new FormData(e.target)));
+});
+
+D = guardado('datos');
+if (D) { D.hoy = fechaHoy(); pintar(); }
+estado();
+if (!guardado('cfg')) configurar(); else sincronizar();
+window.addEventListener('online', sincronizar);
+setInterval(sincronizar, 60000);
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
