@@ -103,6 +103,7 @@
   .insumo .ins { flex: 1 1 100%; }
   .insumo .usado, .insumo .um { flex: 1; width: auto; }
   @media (max-width: 700px) { nav button { font-size: 10px; } }
+  .info { flex: 1 1 100%; }
 </style>
 </head>
 <body>
@@ -119,13 +120,21 @@ const PRES = { 'Unidad': ['und', 1], 'Kilogramo': ['kg', 1], 'Libra': ['lb', 1],
 const MEDIDAS = { kg: { g: 0.001, kg: 1, lb: 0.5 }, g: { g: 1, kg: 1000 }, lb: { g: 0.002, lb: 1, kg: 2 }, L: { ml: 0.001, L: 1 }, ml: { ml: 1, L: 1000 }, 'galón': { ml: 1 / 3785, L: 1 / 3.785, 'galón': 1 } };
 const medidas = u => Object.keys(MEDIDAS[u] || { [u]: 1 });
 const insumosInv = () => D.productos.filter(p => p.Categoria === 'Insumo').map(p => p.Nombre);
-const filaInsumo = () => '<div class="insumo"><select class="ins">' + [''].concat(insumosInv()).map(n => '<option>' + esc(n) + '</option>').join('') + '</select><input class="usado" type="number" step="any" min="0" placeholder="Cantidad"><select class="um"></select></div>';
+const filaInsumo = () => '<div class="insumo"><select class="ins">' + [''].concat(insumosInv()).map(n => '<option>' + esc(n) + '</option>').join('') + '</select><input class="usado" type="number" step="any" min="0" placeholder="Cantidad"><select class="um"></select><small class="info"></small></div>';
+function valorFila(x) {
+  const n = x.querySelector('.ins').value;
+  if (!n) return x.querySelector('.info').textContent = '';
+  const p = buscar(n), k = (MEDIDAS[p.Unidad] || { [p.Unidad]: 1 })[x.querySelector('.um').value];
+  x.querySelector('.info').textContent = (p.Tipo || 'Sin categoría') + '. Hay ' + p.Stock + ' ' + p.Unidad + '. Valor: ' + plata(x.querySelector('.usado').value * k * p.Costo);
+}
 const leerInsumos = f => [...f.querySelectorAll('.insumo')].map(x => {
   const n = x.querySelector('.ins').value;
   if (!n) return {};
   const u = buscar(n).Unidad, k = (MEDIDAS[u] || { [u]: 1 })[x.querySelector('.um').value];
   return { n, cant: Number(x.querySelector('.usado').value) * k };
 }).filter(x => x.n && x.cant > 0);
+const TIPOS = ['Fertilizante', 'Insecticida', 'Fungicida', 'Acaricida', 'Bactericida', 'Nematicida', 'Herbicida', 'Alimento', 'Medicamento', 'Otro'];
+const labores = () => [...new Set(['Fertilización', 'Fumigación', 'Jornal', 'Riego', 'Siembra', 'Cosecha', ...(D.labores || []).map(l => l.Nombre)])];
 const SISTEMAS = ['Agrícola', 'Pecuario', 'Mixto'];
 const delSistema = s => D.unidades.filter(u => s === 'Mixto' || u.Tipo.slice(0, 6) === s.slice(0, 6)).map(u => u.Nombre);
 const reciente = hora => hora && Date.now() - hora < 600000;
@@ -176,7 +185,7 @@ function aplicar({ nombre, d, fecha }) {
     { ID: d.id, Hora: d.hora, Pago: d.pago, Cliente: d.cliente, FechaPago: d.pago === 'Debe' ? '' : fecha }));
   if (nombre === 'pagar') D.movimientos.filter(m => m.ID === d.ID).forEach(m => { m.Pago = d.pago; m.FechaPago = fecha; });
   if (nombre === 'movimiento' && buscar(d.Producto)) linea(d.Tipo, buscar(d.Producto), Number(d.Cantidad), Number(d.ValorUnit || buscar(d.Producto).Costo), { UnidadNegocio: d.UnidadNegocio });
-  if (nombre === 'ajustar') Object.assign(buscar(d.Nombre), d);
+  if (nombre === 'ajustar' && buscar(d.Nombre)) Object.assign(buscar(d.Nombre), d);
 }
 
 function estado() {
@@ -298,18 +307,16 @@ const vistas = {
     const insumos = D.productos.filter(p => p.Categoria === 'Insumo').map(p => p.Nombre);
     return '<h3>Ingreso de insumos</h3>' + formulario('insumo', 'Guardar ingreso', [
         ['Fecha', 'Fecha', 'date', D.hoy], ['Sistema', 'Sistema productivo', SISTEMAS], ['Nombre', 'Insumo', [''].concat(insumos)], ['Nuevo', 'Nuevo insumo'],
-        ['Presentacion', 'Presentación', Object.keys(PRES)], ['StockMin', 'Stock mínimo (unidad de compra)', 'number', 5], ['Cantidad', 'Cantidad', 'number'], ['Costo', 'Costo por presentación', 'number'], ['Nota', 'Observaciones']],
-        '<p id="conv"></p>') + '<h3>Ingreso o salida</h3>' + formulario('movimiento', 'Guardar movimiento', [
-        ['Tipo', 'Tipo', ['Ingreso', 'Producción', 'Salida']], ['Producto', 'Producto', productos()],
+        ['Tipo', 'Categoría', [''].concat(TIPOS)], ['Presentacion', 'Presentación', Object.keys(PRES)], ['StockMin', 'Stock mínimo (unidad de compra)', 'number', 5], ['Cantidad', 'Cantidad', 'number'], ['Costo', 'Costo por presentación', 'number'], ['Nota', 'Observaciones']],
+        '<p id="conv"></p>') + '<h3>Categoría de un insumo registrado</h3>' + formulario('ajustar', 'Guardar categoría', [['Nombre', 'Insumo', insumos], ['Tipo', 'Categoría', TIPOS]]) + '<h3>Cosecha y productos de venta</h3><p>Las salidas de insumos se hacen en Cultivos o en Actividades.</p>' + formulario('movimiento', 'Guardar movimiento', [
+        ['Tipo', 'Tipo', ['Producción', 'Salida', 'Ingreso']], ['Producto', 'Producto', D.productos.filter(p => p.Categoria !== 'Insumo').map(p => p.Nombre)],
         ['Cantidad', 'Cantidad', 'number'], ['ValorUnit', 'Valor unitario (compra)', 'number'],
         ['UnidadNegocio', 'Unidad de negocio', unidades()], ['Nota', 'Nota']]) +
       '<h3>Producto nuevo</h3>' + formulario('producto', 'Guardar producto', [
         ['Nombre', 'Nombre'], ['Categoria', 'Categoría', ['Venta', 'Insumo']], ['Unidad', 'Medida', ['kg', 'und', 'bulto', 'L', 'g', 'cubeta']],
         ['Costo', 'Costo', 'number'], ['StockMin', 'Stock mínimo', 'number'],
         ['UnidadNegocio', 'Unidad de negocio', unidades()]]) +
-      '<h3>Inventario</h3>' + tabla(['Producto', 'Existencia', 'Costo', 'Precio'], D.productos.map(p => [esc(p.Nombre),
-        '<span class="' + (p.Stock <= Number(p.StockMin) ? 'bajo' : '') + '">' + p.Stock + ' ' + esc(p.Unidad) + '</span>',
-        plata(p.Costo), plata(p.Precio)]));
+      inventarios();
   },
   Cultivos() {
     const nombres = D.cultivos.map(c => c.UnidadNegocio + ' #' + c.Lote);
@@ -317,22 +324,22 @@ const vistas = {
     const labor = (u, l) => D.actividades.filter(a => a.Estado === 'Hecha' && a.UnidadNegocio === u && String(a.Lote) === String(l)).reduce((s, a) => s + Number(a.ManoObra) + Number(a.OtrosCostos), 0);
     const trabajo = !nombres.length ? '<p>Primero registre un cultivo.</p>' : '<form data-accion="trabajo">' +
       '<label>Fecha<input name="Fecha" type="date" value="' + D.hoy + '"></label><label>Cultivo<select name="Cultivo">' + nombres.map(n => '<option>' + esc(n) + '</option>').join('') + '</select></label>' +
-      '<label>Labor<select name="Labor"><option>Fertilización</option><option>Fumigación</option><option>Jornal</option><option>Riego</option><option>Siembra</option><option>Cosecha</option><option>Otra</option></select></label><label>Detalle<input name="Nota"></label>' +
+      '<label>Actividad<select name="Labor">' + labores().map(l => '<option>' + esc(l) + '</option>').join('') + '</select></label><label>Detalle<input name="Nota"></label>' +
       '<div><span>Insumos aplicados</span>' + filaInsumo() + '<button type="button" id="mas">+ Otro insumo</button></div>' +
-      '<label>Número de jornales<input name="Jornales" type="number" step="any" min="0"></label><label>Valor del jornal ($)<input name="ValorJornal" type="number" min="0"></label><label>Otros costos ($)<input name="OtrosCostos" type="number" min="0"></label><button>Guardar trabajo</button></form>';
+      '<label>Horas trabajadas<input name="Horas" type="number" step="any" min="0"></label><label>Valor del jornal de 8 horas ($)<input name="ValorJornal" type="number" min="0"></label><label>Otros costos ($)<input name="OtrosCostos" type="number" min="0"></label><button>Guardar trabajo</button></form>';
     return '<h3>Trabajo en el cultivo</h3>' + trabajo +
       '<h3>Registrar cultivo</h3>' + formulario('cultivo', 'Guardar cultivo', [['UnidadNegocio', 'Cultivo', delSistema('Agrícola')], ['Lote', 'Siembra N°'], ['FechaSiembra', 'Fecha de siembra', 'date', D.hoy], ['Area', 'Área (ha)', 'number'], ['Plantas', 'Número de plantas', 'number']]) +
-      '<h3>Costo por cultivo</h3>' + tabla(['Cultivo', 'Insumos', 'Jornales y otros', 'Total'], D.cultivos.map(c => {
+      '<h3>Costo por cultivo</h3>' + tabla(['Cultivo', 'Insumos', 'Jornales y otros', 'Total'], D.cultivos.concat([...new Set(D.cultivos.map(c => c.UnidadNegocio))].map(u => ({ UnidadNegocio: u, Lote: '' }))).map(c => {
         const a = costo(c.UnidadNegocio, c.Lote), b = labor(c.UnidadNegocio, c.Lote);
-        return [esc(c.UnidadNegocio + ' #' + c.Lote), plata(a), plata(b), plata(a + b)];
+        return [esc(c.UnidadNegocio + (c.Lote === '' ? ' (sin siembra)' : ' #' + c.Lote)), plata(a), plata(b), plata(a + b)];
       }));
   },
   Actividades() {
     const pend = D.actividades.filter(a => a.Estado !== 'Hecha').sort((a, b) => a.Fecha.localeCompare(b.Fecha));
     const nombre = a => a.Fecha + ' ' + a.UnidadNegocio + (a.Lote ? ' #' + a.Lote : '') + ': ' + a.Actividad;
     const fila = filaInsumo();
-    return '<h3>Programar</h3>' + formulario('programar', 'Programar', [
-        ['Sistema', 'Sistema productivo', SISTEMAS], ['UnidadNegocio', 'Unidad de negocio', delSistema('Agrícola')], ['Lote', 'Siembra o camada N°'], ['Actividad', 'Actividad'],
+    return '<h3>Lista de actividades</h3>' + formulario('labor', 'Guardar actividad', [['Anterior', 'Cambiar esta (o vacío para nueva)', [''].concat((D.labores || []).map(l => l.Nombre))], ['Nombre', 'Nombre de la actividad']]) + '<h3>Programar</h3>' + formulario('programar', 'Programar', [
+        ['Sistema', 'Sistema productivo', SISTEMAS], ['UnidadNegocio', 'Unidad de negocio', delSistema('Agrícola')], ['Lote', 'Siembra o camada N°'], ['Actividad', 'Actividad', labores()],
         ['Fecha', 'Primera fecha', 'date', D.hoy], ['Cada', 'Repetir cada (días)', 'number', 7], ['Veces', 'Número de veces', 'number', 1]]) +
       '<h3>Actividad realizada</h3>' + (pend.length ? '<form data-accion="completar"><label>Actividad<select name="ID">' + pend.map(a => '<option value="' + a.ID + '">' + esc(nombre(a)) + '</option>').join('') + '</select></label>' +
         '<div><span>Insumos usados</span>' + fila + '<button type="button" id="mas">+ Otro insumo</button></div>' +
@@ -379,6 +386,21 @@ function detalle(enRango) {
   return t('Por siembra o camada', lotes) + t('Por animal (incluye compra)', animales);
 }
 
+function inventarios() {
+  const ins = D.productos.filter(p => p.Categoria === 'Insumo'), val = p => p.Stock * Number(p.Costo), cat = {};
+  ins.forEach(p => cat[p.Tipo || 'Sin categoría'] = (cat[p.Tipo || 'Sin categoría'] || 0) + val(p));
+  const cant = p => '<span class="' + (p.Stock <= Number(p.StockMin) ? 'bajo' : '') + '">' + p.Stock + ' ' + esc(p.Unidad) + '</span>';
+  const ingresos = D.movimientos.filter(m => m.Tipo === 'Ingreso' && m.ID && ins.some(p => p.Nombre === m.Producto)).reverse().slice(0, 20);
+  return '<h3>Inventario de insumos: ' + plata(ins.reduce((t, p) => t + val(p), 0)) + '</h3>' +
+    tabla(['Categoría', 'Valor'], Object.entries(cat).map(([k, v]) => [esc(k), plata(v)])) +
+    tabla(['Insumo', 'Categoría', 'Existencia', 'Valor'], ins.map(p => [esc(p.Nombre), esc(p.Tipo), cant(p), plata(val(p))])) +
+    '<h3>Corregir ingresos</h3>' + tabla(['Fecha', 'Insumo', 'Cantidad', 'Valor unitario', ''], ingresos.map((m, i) => [m.Fecha, esc(m.Producto),
+      '<input id="ec' + i + '" type="number" step="any" value="' + m.Cantidad + '" style="width:80px">',
+      '<input id="ev' + i + '" type="number" step="any" value="' + m.ValorUnit + '" style="width:90px">',
+      '<button data-editar-ingreso="' + esc(m.ID) + '" data-fila="' + i + '">Guardar</button>'])) +
+    '<h3>Inventario de cosecha</h3>' + tabla(['Producto', 'Existencia', 'Precio'], D.productos.filter(p => p.Categoria !== 'Insumo').map(p => [esc(p.Nombre), cant(p), plata(p.Precio)]));
+}
+
 function pintar() {
   $('nav').innerHTML = Object.keys(vistas).map(v => '<button class="' + (v === vista ? 'on' : '') + '" data-vista="' + v + '">' + v + '</button>').join('');
   $('main').innerHTML = vistas[vista]();
@@ -392,6 +414,7 @@ document.addEventListener('click', e => {
   else if (b.id === 'cancelar') { carrito = {}; cliente = editando = ''; }
   else if (b.id === 'mas') return b.before(b.previousElementSibling.cloneNode(true));
   else if (d.eliminar) return confirm('¿Eliminar esta venta?') && enviar('anular', { ID: d.eliminar });
+  else if (d.editarIngreso) return enviar('editar', { ID: d.editarIngreso, Cantidad: $('#ec' + d.fila).value, ValorUnit: $('#ev' + d.fila).value });
   else if (d.editar) {
     carrito = {}; editando = d.editar; vista = 'Vender';
     D.movimientos.filter(m => m.ID === d.editar && m.Tipo === 'Venta').forEach(m => { carrito[m.Producto] = Number(m.Cantidad); cliente = m.Cliente || ''; });
@@ -418,6 +441,7 @@ document.addEventListener('click', e => {
 document.addEventListener('input', e => {
   const t = e.target, n = t.dataset.cant;
   if (t.id === 'cliente') cliente = t.value;
+  if (t.closest('.insumo')) return valorFila(t.closest('.insumo'));
   if (!n) return;
   if (ENTEROS.includes(n) && t.value && !Number.isInteger(Number(t.value))) t.value = Math.floor(t.value);
   carrito[n] = Number(t.value) || 0;
@@ -437,6 +461,7 @@ document.addEventListener('change', e => {
     const um = t.parentNode.querySelector('.um'), u = t.value && buscar(t.value).Unidad;
     um.innerHTML = u ? medidas(u).map(m => '<option' + (m === u ? ' selected' : '') + '>' + esc(m) + '</option>').join('') : '';
   }
+  if (t.closest('.insumo')) valorFila(t.closest('.insumo'));
   if (t.name === 'Sistema' && f.dataset.accion === 'programar') f.UnidadNegocio.innerHTML = delSistema(t.value).map(n => '<option>' + esc(n) + '</option>').join('');
   if (f && f.dataset.accion === 'insumo') {
     const [u, k] = PRES[f.Presentacion.value];
@@ -486,7 +511,7 @@ document.addEventListener('submit', e => {
   }
   if (accion === 'trabajo') {
     const c = D.cultivos.find(x => x.UnidadNegocio + ' #' + x.Lote === d.Cultivo);
-    Object.assign(d, { UnidadNegocio: c.UnidadNegocio, Lote: String(c.Lote), Actividad: d.Labor + (d.Nota ? ': ' + d.Nota : ''), ManoObra: (Number(d.Jornales) || 0) * (Number(d.ValorJornal) || 0), insumos: leerInsumos(f) });
+    Object.assign(d, { UnidadNegocio: c.UnidadNegocio, Lote: String(c.Lote), Actividad: d.Labor + (d.Nota ? ': ' + d.Nota : ''), ManoObra: Math.round((Number(d.Horas) || 0) / 8 * (Number(d.ValorJornal) || 0)), insumos: leerInsumos(f) });
     const falta = d.insumos.find(i => i.cant > buscar(i.n).Stock + 1e-9);
     if (falta) return mensaje('No hay suficiente ' + falta.n + '. Disponible: ' + buscar(falta.n).Stock + ' ' + buscar(falta.n).Unidad);
     if (!d.insumos.length && !d.ManoObra && !Number(d.OtrosCostos)) return aviso('Escriba un insumo, jornal u otro costo');
