@@ -87,6 +87,18 @@
     #total { font-size: 18px; }
     #aviso { bottom: 75px; }
   }
+  form input, form select { width: 100%; min-width: 0; }
+  form label, form div { min-width: 0; }
+  .chk { display: inline-flex; gap: 4px; margin-right: 10px; }
+  form .chk input { width: auto; }
+  .insumo { display: flex; gap: 4px; margin-bottom: 4px; }
+  .grid button.card { text-align: center; color: #17241c; background: #fff; }
+  .grid button.card.on { background: #fff8e1; }
+  .card img, .card .foto { height: 42px !important; }
+  #venta td { font-size: 16px; }
+  #venta small { font-size: 12px; }
+  #venta .cant { width: 76px; font-size: 20px; text-align: center; }
+  #total { font-size: 28px; }
 </style>
 </head>
 <body>
@@ -97,7 +109,11 @@
 <dialog id="mensaje"><p></p><button onclick="this.closest('dialog').close()">Aceptar</button></dialog>
 
 <script>
-let D, vista = 'Vender', carrito = {}, ocupado = false, desde = '', hasta = '', cliente = '';
+let D, vista = 'Vender', carrito = {}, ocupado = false, desde = '', hasta = '', cliente = '', editando = '';
+const PRES = { 'Unidad': ['und', 1], 'Kilogramo': ['kg', 1], 'Libra': ['lb', 1], 'Gramo': ['g', 1], 'Litro': ['L', 1], 'Mililitro': ['ml', 1], 'Galón': ['galón', 1], 'Metro': ['m', 1], 'Tonelada': ['kg', 1000], 'Bulto x 50 kg': ['kg', 50], 'Bulto x 40 kg': ['kg', 40], 'Bulto x 25 kg': ['kg', 25], 'Bulto x 20 kg': ['kg', 20], 'Bulto x 10 kg': ['kg', 10], 'Rollo x 500 m': ['m', 500], 'Sobre x 1000': ['und', 1000], 'Jornal': ['jornal', 1], 'Factura': ['factura', 1] };
+const SISTEMAS = ['Agrícola', 'Pecuario', 'Mixto'];
+const delSistema = s => D.unidades.filter(u => s === 'Mixto' || u.Tipo.slice(0, 6) === s.slice(0, 6)).map(u => u.Nombre);
+const reciente = hora => hora && Date.now() - hora < 600000;
 const MEDIOS = ['Efectivo', 'Davivienda', 'Nequi'];
 const ICONOS = { 'Maracuyá': '🟡', 'Cilantro': '🌿', 'Tomate': '🍅', 'Yuca': '🍠', 'Plátano': '🍌', 'Topocho': '🍌', 'Pepino': '🥒', 'Pimentón': '🫑', 'Huevo': '🥚', 'Gallina': '🐔' };
 const imagen = (p, clase = '') => p.Imagen ? '<img class="' + clase + '" src="' + esc(p.Imagen) + '" alt="">' :
@@ -130,8 +146,14 @@ function aplicar({ nombre, d, fecha }) {
     D.movimientos.push(Object.assign({ Fecha: fecha, Tipo: tipo, Producto: p.Nombre, Cantidad: cant, ValorUnit: valor, Total: cant * valor, UnidadNegocio: p.UnidadNegocio }, mas));
     p.Stock += (tipo === 'Venta' || tipo === 'Salida' ? -1 : 1) * cant;
   };
+  const anula = id => D.movimientos.filter(m => m.ID === id && m.Tipo === 'Venta').forEach(m => { m.Tipo = 'Anulada'; buscar(m.Producto).Stock += Number(m.Cantidad); });
+  if (nombre === 'anular') anula(d.ID);
+  if (nombre === 'venta' && d.reemplaza) anula(d.reemplaza);
+  if (nombre === 'completar') D.actividades.filter(a => a.ID === d.ID).forEach(a => a.Estado = 'Hecha');
+  if (nombre === 'insumo' && !buscar(d.Nombre)) D.productos.push({ Nombre: d.Nombre, Categoria: 'Insumo', Unidad: d.Unidad, Precio: 0, Costo: d.ValorUnit, StockMin: d.StockMin, Stock: 0 });
+  if (nombre === 'insumo') linea('Ingreso', buscar(d.Nombre), d.Cantidad, d.ValorUnit);
   if (nombre === 'venta') d.items.forEach(i => linea('Venta', buscar(i.nombre), i.cant, Number(buscar(i.nombre).Precio),
-    { ID: d.id, Pago: d.pago, Cliente: d.cliente, FechaPago: d.pago === 'Debe' ? '' : fecha }));
+    { ID: d.id, Hora: d.hora, Pago: d.pago, Cliente: d.cliente, FechaPago: d.pago === 'Debe' ? '' : fecha }));
   if (nombre === 'pagar') D.movimientos.filter(m => m.ID === d.ID).forEach(m => { m.Pago = d.pago; m.FechaPago = fecha; });
   if (nombre === 'movimiento' && buscar(d.Producto)) linea(d.Tipo, buscar(d.Producto), Number(d.Cantidad), Number(d.ValorUnit || buscar(d.Producto).Costo), { UnidadNegocio: d.UnidadNegocio });
   if (nombre === 'ajustar') Object.assign(buscar(d.Nombre), d);
@@ -146,6 +168,7 @@ function repintar() { // no redibuja mientras se está escribiendo
 }
 function enviar(nombre, datos, despues) {
   const a = { uid: crypto.randomUUID(), nombre, d: datos, fecha: fechaHoy() };
+  datos.hora = Date.now();
   if (nombre === 'venta') datos.id = a.uid;
   try { poner('cola', cola.concat(a)); }
   catch (e) { return mensaje('No se guardó: no hay espacio en el equipo'); }
@@ -179,7 +202,7 @@ async function sincronizar() {
     subiendo = false;
     estado();
     if (e.message === 'Clave incorrecta') configurar(e.message);
-    else if (!D) $('main').textContent = 'No se pudo conectar. Revise la señal, la dirección y la clave, y toque el botón amarillo.';
+    else if (!D && !$('#cfg')) configurar('No se pudo conectar. Revise la señal y que la dirección termine en /exec.');
   }
 }
 
@@ -205,28 +228,28 @@ function formulario(accion, boton, campos, extra = '') {
 const unidades = () => D.unidades.map(u => u.Nombre);
 const productos = () => D.productos.map(p => p.Nombre);
 
+const valor = (n, c) => c * Number(buscar(n).Precio);
+const totalVenta = () => plata(Object.entries(carrito).reduce((t, [n, c]) => t + valor(n, c), 0));
 function resumen() {
-  const items = Object.entries(carrito);
-  const valor = ([n, c]) => c * Number(buscar(n).Precio);
-  return '<h3>Venta actual</h3>' + tabla(['Producto', 'Cantidad', 'Valor unitario', 'Valor total', ''], items.map(([n, c]) =>
-    [esc(n), c.toLocaleString('es-CO'), plata(buscar(n).Precio), plata(valor([n, c])), '<button data-quitar="' + esc(n) + '">Quitar</button>'])) +
-    '<div class="barra"><span id="total">Total a pagar ' + plata(items.reduce((t, x) => t + valor(x), 0)) + '</span></div><div class="pagos"><input id="cliente" placeholder="Cliente (obligatorio si debe)" value="' + esc(cliente) + '">' +
+  return '<h3>Venta actual</h3>' + tabla(['Producto', 'Cantidad', 'Valor total', ''], Object.entries(carrito).map(([n, c]) =>
+    [esc(n) + '<br><small>' + plata(buscar(n).Precio) + ' x ' + esc(buscar(n).Unidad) + '</small>',
+    '<input class="cant" type="number" min="0" placeholder="0" data-cant="' + esc(n) + '" value="' + (c || '') + '" inputmode="' + (ENTEROS.includes(n) ? 'numeric" step="1"' : 'decimal" step="0.1"') + '>',
+    '<b>' + plata(valor(n, c)) + '</b>', '<button data-quitar="' + esc(n) + '">✕</button>'])) +
+    '<div class="barra"><span id="total">Total a pagar ' + totalVenta() + '</span></div><div class="pagos"><input id="cliente" placeholder="Cliente (obligatorio si debe)" value="' + esc(cliente) + '">' +
     MEDIOS.concat('Debe').map(m => '<button data-pago="' + m + '"' + (m === 'Debe' ? ' class="debe"' : '') + '>' + m + '</button>').join('') + '</div>';
 }
 
 const vistas = {
   Vender() {
-    return '<div class="grid">' + D.productos.filter(x => x.Categoria !== 'Insumo').map(x => {
-      const sinPrecio = !(Number(x.Precio) > 0);
-      return '<label class="card' + (carrito[x.Nombre] ? ' on' : '') + '">' + imagen(x) + '<span>' + esc(x.Nombre) + '</span>' +
-        '<b>' + (sinPrecio ? 'Sin precio' : plata(x.Precio)) + '</b><span class="' + (x.Stock > 0 ? '' : 'bajo') + '">Hay ' + x.Stock + ' ' + esc(x.Unidad) + '</span>' +
-        '<input type="number" inputmode="' + (ENTEROS.includes(x.Nombre) ? 'numeric" step="1' : 'decimal" step="0.1') + '" min="0" placeholder="0" aria-label="Cantidad de ' + esc(x.Nombre) + '" data-cant="' + esc(x.Nombre) + '" value="' + (carrito[x.Nombre] || '') + '"' + (sinPrecio ? ' disabled' : '') + '></label>';
-    }).join('') + '</div><div id="venta">' + resumen() + '</div>';
+    return (editando ? '<p class="bajo">Editando una venta. <button id="cancelar">Cancelar</button></p>' : '') +
+      '<div class="grid">' + D.productos.filter(x => x.Categoria !== 'Insumo').map(x =>
+      '<button class="card' + (x.Nombre in carrito ? ' on' : '') + '" data-add="' + esc(x.Nombre) + '">' + imagen(x) + '<span>' + esc(x.Nombre) + '</span></button>').join('') +
+      '</div><div id="venta">' + resumen() + '</div>';
   },
   Ventas() {
     const ventas = {};
     D.movimientos.filter(m => m.Tipo === 'Venta').forEach(m => {
-      const v = ventas[m.ID] || (ventas[m.ID] = { id: m.ID, fecha: m.Fecha, pago: m.Pago, cliente: m.Cliente, fechaPago: m.FechaPago, detalle: [], total: 0 });
+      const v = ventas[m.ID] || (ventas[m.ID] = { id: m.ID, fecha: m.Fecha, pago: m.Pago, cliente: m.Cliente, fechaPago: m.FechaPago, hora: m.Hora, detalle: [], total: 0 });
       v.detalle.push(esc(m.Producto) + ': ' + Number(m.Cantidad).toLocaleString('es-CO') + ' x ' + plata(m.ValorUnit));
       v.total += Number(m.Total);
     });
@@ -241,7 +264,8 @@ const vistas = {
         const rojo = t => v.pago === 'Debe' ? '<span class="bajo">' + t + '</span>' : t;
         const pago = v.pago !== 'Debe' ? esc(v.pago) : rojo('DEBE') + '<br><select id="pago' + i + '">' + MEDIOS.map(m => '<option>' + m + '</option>').join('') +
           '</select> <button data-pagar="' + esc(v.id) + '" data-sel="pago' + i + '">Pagado</button>';
-        return [rojo(v.fecha), rojo(esc(v.cliente)), rojo(v.detalle.join('<br>')), rojo(suma([v])), pago];
+        const cambiar = reciente(v.hora) ? '<br><button data-editar="' + esc(v.id) + '">Editar</button> <button data-eliminar="' + esc(v.id) + '">Eliminar</button>' : '';
+        return [rojo(v.fecha) + cambiar, rojo(esc(v.cliente)), rojo(v.detalle.join('<br>')), rojo(suma([v])), pago];
       }));
   },
   Precios() {
@@ -251,7 +275,11 @@ const vistas = {
       '<button data-precio="precio' + i + '" data-nombre="' + esc(p.Nombre) + '">Guardar</button>']));
   },
   Almacén() {
-    return '<h3>Ingreso o salida</h3>' + formulario('movimiento', 'Guardar movimiento', [
+    const insumos = D.productos.filter(p => p.Categoria === 'Insumo').map(p => p.Nombre);
+    return '<h3>Ingreso de insumos</h3>' + formulario('insumo', 'Guardar ingreso', [
+        ['Fecha', 'Fecha', 'date', D.hoy], ['Sistema', 'Sistema productivo', SISTEMAS], ['Nombre', 'Insumo', [''].concat(insumos)], ['Nuevo', 'Nuevo insumo'],
+        ['Presentacion', 'Presentación', Object.keys(PRES)], ['StockMin', 'Stock mínimo (unidad de compra)', 'number', 5], ['Cantidad', 'Cantidad', 'number'], ['Costo', 'Costo por presentación', 'number'], ['Nota', 'Observaciones']],
+        '<p id="conv"></p>') + '<h3>Ingreso o salida</h3>' + formulario('movimiento', 'Guardar movimiento', [
         ['Tipo', 'Tipo', ['Ingreso', 'Producción', 'Salida']], ['Producto', 'Producto', productos()],
         ['Cantidad', 'Cantidad', 'number'], ['ValorUnit', 'Valor unitario (compra)', 'number'],
         ['UnidadNegocio', 'Unidad de negocio', unidades()], ['Nota', 'Nota']]) +
@@ -265,15 +293,17 @@ const vistas = {
   },
   Actividades() {
     const pend = D.actividades.filter(a => a.Estado !== 'Hecha').sort((a, b) => a.Fecha.localeCompare(b.Fecha));
+    const nombre = a => a.Fecha + ' ' + a.UnidadNegocio + (a.Lote ? ' #' + a.Lote : '') + ': ' + a.Actividad;
+    const fila = '<div class="insumo"><select class="ins">' + [''].concat(productos()).map(n => '<option>' + esc(n) + '</option>').join('') + '</select><input class="usado" type="number" step="any" min="0" placeholder="Cantidad"></div>';
     return '<h3>Programar</h3>' + formulario('programar', 'Programar', [
-        ['UnidadNegocio', 'Unidad de negocio', unidades()], ['Actividad', 'Actividad (cultivo o animales)'],
+        ['Sistema', 'Sistema productivo', SISTEMAS], ['UnidadNegocio', 'Unidad de negocio', delSistema('Agrícola')], ['Lote', 'Siembra o camada N°'], ['Actividad', 'Actividad'],
         ['Fecha', 'Primera fecha', 'date', D.hoy], ['Cada', 'Repetir cada (días)', 'number', 7], ['Veces', 'Número de veces', 'number', 1]]) +
-      '<h3>Marcar como hecha</h3>' + (pend.length ? formulario('completar', 'Marcar hecha', [
-        ['Insumo', 'Insumo usado', [''].concat(productos())], ['Cantidad', 'Cantidad usada', 'number'],
-        ['ManoObra', 'Mano de obra ($)', 'number'], ['OtrosCostos', 'Otros costos ($)', 'number'], ['Nota', 'Nota']],
-        '<label>Actividad<select name="ID">' + pend.map(a => '<option value="' + a.ID + '">' + esc(a.Fecha + ' ' + a.UnidadNegocio + ': ' + a.Actividad) + '</option>').join('') + '</select></label>') : '') +
-      '<h3>Pendientes</h3>' + tabla(['Fecha', 'Unidad', 'Actividad'], pend.map(a => [
-        '<span class="' + (a.Fecha < D.hoy ? 'bajo' : '') + '">' + a.Fecha + '</span>', esc(a.UnidadNegocio), esc(a.Actividad)]));
+      '<h3>Actividad realizada</h3>' + (pend.length ? '<form data-accion="completar"><label>Actividad<select name="ID">' + pend.map(a => '<option value="' + a.ID + '">' + esc(nombre(a)) + '</option>').join('') + '</select></label>' +
+        '<div><span>Insumos usados</span>' + fila + '<button type="button" id="mas">+ Otro insumo</button></div>' +
+        (D.animales.length ? '<div><span>Animales (el costo se reparte)</span>' + D.animales.map(x => '<label class="chk"><input type="checkbox" class="ani" value="' + esc(x.Codigo) + '">' + esc(x.Codigo) + '</label>').join('') + '</div>' : '') +
+        '<label>Mano de obra ($)<input name="ManoObra" type="number"></label><label>Otros costos ($)<input name="OtrosCostos" type="number"></label><label>Nota<input name="Nota"></label><button>Marcar hecha</button></form>' : '<p>No hay pendientes.</p>') +
+      '<h3>Pendientes</h3>' + tabla(['Fecha', 'Unidad', 'Siembra/camada', 'Actividad'], pend.map(a => [
+        '<span class="' + (a.Fecha < D.hoy ? 'bajo' : '') + '">' + a.Fecha + '</span>', esc(a.UnidadNegocio), esc(a.Lote), esc(a.Actividad)]));
   },
   Costos() {
     const enRango = f => (!desde || f >= desde) && (!hasta || f <= hasta);
@@ -286,12 +316,32 @@ const vistas = {
       return [esc(u), plata(ins), plata(labor), plata(ins + labor), plata(ven), plata(ven - ins - labor)];
     });
     return '<h3>Nueva unidad de negocio</h3>' + formulario('unidad', 'Guardar unidad',
-        [['Nombre', 'Nombre (ej. Tomate, Ponedoras)'], ['Tipo', 'Tipo', ['Agrícola', 'Pecuaria']]]) +
+        [['Nombre', 'Nombre (ej. Tomate, Ponedoras)'], ['Tipo', 'Tipo', ['Agrícola', 'Pecuaria', 'Mixto']]]) +
+      '<h3>Registrar animal</h3>' + formulario('animal', 'Guardar animal', [['Codigo', 'Número o nombre'], ['UnidadNegocio', 'Unidad de negocio', delSistema('Pecuario')],
+        ['Camada', 'Camada N°'], ['FechaIngreso', 'Fecha de ingreso', 'date', D.hoy], ['Peso', 'Peso (kg)', 'number'], ['ValorCompra', 'Valor de compra', 'number']]) +
       '<h3>Costos por unidad</h3><label>Desde <input type="date" id="desde" value="' + desde + '"></label>' +
       '<label>Hasta <input type="date" id="hasta" value="' + hasta + '"></label>' +
-      tabla(['Unidad', 'Insumos', 'Labores', 'Costo total', 'Ventas', 'Resultado'], filas);
+      tabla(['Unidad', 'Insumos', 'Labores', 'Costo total', 'Ventas', 'Resultado'], filas) + detalle(enRango);
   }
 };
+
+// Costos por siembra o camada y por animal
+function detalle(enRango) {
+  const lotes = {}, animales = {};
+  D.animales.forEach(x => animales[x.Codigo] = Number(x.ValorCompra) || 0);
+  const sumar = (o, k, v) => o[k] = (o[k] || 0) + v;
+  D.movimientos.filter(m => m.Tipo === 'Salida' && enRango(m.Fecha)).forEach(m => {
+    if (m.Animal) sumar(animales, m.Animal, Number(m.Total));
+    if (m.Lote) sumar(lotes, m.UnidadNegocio + ' #' + m.Lote, Number(m.Total));
+  });
+  D.actividades.filter(a => a.Estado === 'Hecha' && enRango(a.Fecha)).forEach(a => {
+    const v = Number(a.ManoObra) + Number(a.OtrosCostos), ani = a.Animales ? String(a.Animales).split(', ') : [];
+    ani.forEach(n => sumar(animales, n, v / ani.length));
+    if (a.Lote) sumar(lotes, a.UnidadNegocio + ' #' + a.Lote, v);
+  });
+  const t = (titulo, o) => '<h3>' + titulo + '</h3>' + tabla(['Nombre', 'Costo'], Object.entries(o).map(([k, v]) => [esc(k), plata(v)]));
+  return t('Por siembra o camada', lotes) + t('Por animal (incluye compra)', animales);
+}
 
 function pintar() {
   $('nav').innerHTML = Object.keys(vistas).map(v => '<button class="' + (v === vista ? 'on' : '') + '" data-vista="' + v + '">' + v + '</button>').join('');
@@ -302,6 +352,14 @@ document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   const d = b.dataset;
   if (d.vista) vista = d.vista;
+  else if (d.add) { if (!(d.add in carrito)) carrito[d.add] = 0; pintar(); return $('[data-cant="' + d.add + '"]').focus(); }
+  else if (b.id === 'cancelar') { carrito = {}; cliente = editando = ''; }
+  else if (b.id === 'mas') return b.before(b.previousElementSibling.cloneNode(true));
+  else if (d.eliminar) return confirm('¿Eliminar esta venta?') && enviar('anular', { ID: d.eliminar });
+  else if (d.editar) {
+    carrito = {}; editando = d.editar; vista = 'Vender';
+    D.movimientos.filter(m => m.ID === d.editar && m.Tipo === 'Venta').forEach(m => { carrito[m.Producto] = Number(m.Cantidad); cliente = m.Cliente || ''; });
+  }
   else if (d.precio) {
     const precio = Number($('#' + d.precio).value);
     if (!(precio > 0)) return aviso('Escriba el precio');
@@ -315,7 +373,7 @@ document.addEventListener('click', e => {
     if (!items.length) return aviso('Escriba la cantidad de algún producto');
     if (pago === 'Debe' && !cliente.trim()) { $('#cliente').focus(); return aviso('Escriba el nombre de quien debe'); }
     const total = plata(items.reduce((t, i) => t + i.cant * Number(buscar(i.nombre).Precio), 0));
-    enviar('venta', { items, pago, cliente: cliente.trim() }, () => { carrito = {}; cliente = ''; mensaje('✅ Venta realizada y guardada por ' + total + ' (' + pago + ')'); });
+    enviar('venta', { items, pago, cliente: cliente.trim(), reemplaza: editando }, () => { carrito = {}; cliente = editando = ''; mensaje('✅ Venta realizada y guardada por ' + total + ' (' + pago + ')'); });
     return;
   } else return;
   pintar();
@@ -326,9 +384,9 @@ document.addEventListener('input', e => {
   if (t.id === 'cliente') cliente = t.value;
   if (!n) return;
   if (ENTEROS.includes(n) && t.value && !Number.isInteger(Number(t.value))) t.value = Math.floor(t.value);
-  if (Number(t.value) > 0) carrito[n] = Number(t.value); else delete carrito[n];
-  t.closest('.card').classList.toggle('on', !!carrito[n]);
-  $('#venta').innerHTML = resumen();
+  carrito[n] = Number(t.value) || 0;
+  t.closest('tr').querySelector('b').textContent = plata(valor(n, carrito[n]));
+  $('#total').textContent = 'Total a pagar ' + totalVenta();
 });
 // En los productos enteros no se deja escribir punto ni coma
 document.addEventListener('beforeinput', e => {
@@ -338,7 +396,12 @@ document.addEventListener('beforeinput', e => {
   }
 });
 document.addEventListener('change', e => {
-  const t = e.target;
+  const t = e.target, f = t.form;
+  if (t.name === 'Sistema' && f.dataset.accion === 'programar') f.UnidadNegocio.innerHTML = delSistema(t.value).map(n => '<option>' + esc(n) + '</option>').join('');
+  if (f && f.dataset.accion === 'insumo') {
+    const [u, k] = PRES[f.Presentacion.value];
+    $('#conv').textContent = 'Entra: ' + (f.Cantidad.value * k) + ' ' + u + '. Costo total: ' + plata(f.Cantidad.value * f.Costo.value);
+  }
   if (t.dataset.foto && t.files[0]) return subirFoto(t.files[0], t.dataset.foto);
   if (t.id === 'desde') desde = t.value;
   else if (t.id === 'hasta') hasta = t.value;
@@ -371,15 +434,27 @@ document.addEventListener('submit', e => {
     $('main').textContent = 'Conectando…';
     return sincronizar();
   }
-  enviar(e.target.dataset.accion, Object.fromEntries(new FormData(e.target)));
+  const f = e.target, accion = f.dataset.accion, d = Object.fromEntries(new FormData(f));
+  if (accion === 'insumo') {
+    const [u, k] = PRES[d.Presentacion];
+    Object.assign(d, { Nombre: d.Nuevo.trim() || d.Nombre, Unidad: u, Cantidad: d.Cantidad * k, ValorUnit: d.Costo / k });
+    if (!d.Nombre || !(d.Cantidad > 0) || !(d.ValorUnit > 0)) return aviso('Falta insumo, cantidad o costo');
+  }
+  if (accion === 'completar') {
+    d.insumos = [...f.querySelectorAll('.insumo')].map(x => ({ n: x.querySelector('.ins').value, cant: Number(x.querySelector('.usado').value) })).filter(x => x.n && x.cant > 0);
+    d.animales = [...f.querySelectorAll('.ani:checked')].map(x => x.value);
+  }
+  enviar(accion, d);
 });
 
 D = guardado('datos');
+if (D) D.animales = D.animales || [];
 if (D) { D.hoy = fechaHoy(); pintar(); }
 estado();
 if (!guardado('cfg')) configurar(); else sincronizar();
 window.addEventListener('online', sincronizar);
-setInterval(sincronizar, 60000);
+setInterval(() => { if (cola.length || !D) sincronizar(); }, 60000);
+setInterval(() => { if (D && vista === 'Ventas') repintar(); }, 30000);
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 </script>
