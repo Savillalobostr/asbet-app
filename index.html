@@ -104,6 +104,12 @@
   .insumo .usado, .insumo .um { flex: 1; width: auto; }
   @media (max-width: 700px) { nav button { font-size: 10px; } }
   .info { flex: 1 1 100%; }
+  @media (max-width: 700px) {
+    nav { flex-wrap: wrap; }
+    nav button { flex: 1 0 25%; min-height: 42px; padding: 8px 0; font-size: 12px; }
+    main { padding-bottom: 120px; }
+    #aviso { bottom: 110px; }
+  }
 </style>
 </head>
 <body>
@@ -134,6 +140,7 @@ const leerInsumos = f => [...f.querySelectorAll('.insumo')].map(x => {
   return { n, cant: Number(x.querySelector('.usado').value) * k };
 }).filter(x => x.n && x.cant > 0);
 const TIPOS = ['Fertilizante', 'Insecticida', 'Fungicida', 'Acaricida', 'Bactericida', 'Nematicida', 'Herbicida', 'Alimento', 'Medicamento', 'Otro'];
+const tipos = () => D.categorias && D.categorias.length ? D.categorias.map(c => c.Nombre) : TIPOS;
 const labores = () => [...new Set(['Fertilización', 'Fumigación', 'Jornal', 'Riego', 'Siembra', 'Cosecha', ...(D.labores || []).map(l => l.Nombre)])];
 const SISTEMAS = ['Agrícola', 'Pecuario', 'Mixto'];
 const delSistema = s => D.unidades.filter(u => s === 'Mixto' || u.Tipo.slice(0, 6) === s.slice(0, 6)).map(u => u.Nombre);
@@ -180,6 +187,11 @@ function aplicar({ nombre, d, fecha }) {
   if (nombre === 'trabajo') {
     D.actividades.push({ Fecha: d.Fecha, UnidadNegocio: d.UnidadNegocio, Lote: d.Lote, Actividad: d.Actividad, Estado: 'Hecha', ManoObra: d.ManoObra, OtrosCostos: d.OtrosCostos });
     d.insumos.forEach(i => { const p = buscar(i.n); linea('Salida', p, i.cant, Number(p.Costo), { UnidadNegocio: d.UnidadNegocio, Lote: d.Lote }); p.Stock = Math.round(p.Stock * 1e6) / 1e6; });
+  }
+  if (nombre === 'categoria' && !tipos().includes(d.Nombre)) {
+    D.categorias = tipos().map(n => ({ Nombre: n === d.Anterior ? d.Nombre : n }));
+    if (!d.Anterior) D.categorias.push({ Nombre: d.Nombre });
+    else D.productos.forEach(p => { if (p.Tipo === d.Anterior) p.Tipo = d.Nombre; });
   }
   if (nombre === 'venta') d.items.forEach(i => linea('Venta', buscar(i.nombre), i.cant, Number(buscar(i.nombre).Precio),
     { ID: d.id, Hora: d.hora, Pago: d.pago, Cliente: d.cliente, FechaPago: d.pago === 'Debe' ? '' : fecha }));
@@ -307,16 +319,21 @@ const vistas = {
     const insumos = D.productos.filter(p => p.Categoria === 'Insumo').map(p => p.Nombre);
     return '<h3>Ingreso de insumos</h3>' + formulario('insumo', 'Guardar ingreso', [
         ['Fecha', 'Fecha', 'date', D.hoy], ['Sistema', 'Sistema productivo', SISTEMAS], ['Nombre', 'Insumo', [''].concat(insumos)], ['Nuevo', 'Nuevo insumo'],
-        ['Tipo', 'Categoría', [''].concat(TIPOS)], ['Presentacion', 'Presentación', Object.keys(PRES)], ['StockMin', 'Stock mínimo (unidad de compra)', 'number', 5], ['Cantidad', 'Cantidad', 'number'], ['Costo', 'Costo por presentación', 'number'], ['Nota', 'Observaciones']],
-        '<p id="conv"></p>') + '<h3>Categoría de un insumo registrado</h3>' + formulario('ajustar', 'Guardar categoría', [['Nombre', 'Insumo', insumos], ['Tipo', 'Categoría', TIPOS]]) + '<h3>Cosecha y productos de venta</h3><p>Las salidas de insumos se hacen en Cultivos o en Actividades.</p>' + formulario('movimiento', 'Guardar movimiento', [
-        ['Tipo', 'Tipo', ['Producción', 'Salida', 'Ingreso']], ['Producto', 'Producto', D.productos.filter(p => p.Categoria !== 'Insumo').map(p => p.Nombre)],
-        ['Cantidad', 'Cantidad', 'number'], ['ValorUnit', 'Valor unitario (compra)', 'number'],
-        ['UnidadNegocio', 'Unidad de negocio', unidades()], ['Nota', 'Nota']]) +
-      '<h3>Producto nuevo</h3>' + formulario('producto', 'Guardar producto', [
+        ['Tipo', 'Categoría', [''].concat(tipos())], ['Presentacion', 'Presentación', Object.keys(PRES)], ['StockMin', 'Stock mínimo (unidad de compra)', 'number', 5], ['Cantidad', 'Cantidad', 'number'], ['Costo', 'Costo por presentación', 'number'], ['Nota', 'Observaciones']],
+        '<p id="conv"></p>') + '<h3>Categoría de un insumo registrado</h3>' + formulario('ajustar', 'Guardar categoría', [['Nombre', 'Insumo', insumos], ['Tipo', 'Categoría', tipos()]]) + '<h3>Lista de categorías</h3>' + formulario('categoria', 'Guardar en la lista', [['Anterior', 'Cambiar esta (o vacío para nueva)', [''].concat(tipos())], ['Nombre', 'Nombre de la categoría']]) + '<h3>Producto nuevo</h3>' + formulario('producto', 'Guardar producto', [
         ['Nombre', 'Nombre'], ['Categoria', 'Categoría', ['Venta', 'Insumo']], ['Unidad', 'Medida', ['kg', 'und', 'bulto', 'L', 'g', 'cubeta']],
         ['Costo', 'Costo', 'number'], ['StockMin', 'Stock mínimo', 'number'],
         ['UnidadNegocio', 'Unidad de negocio', unidades()]]) +
       inventarios();
+  },
+  Cosecha() {
+    const venta = D.productos.filter(p => p.Categoria !== 'Insumo');
+    return '<h3>Cosecha y productos de venta</h3><p>Las salidas de insumos se hacen en Cultivos o en Actividades.</p>' + formulario('movimiento', 'Guardar movimiento', [
+        ['Tipo', 'Tipo', ['Producción', 'Salida', 'Ingreso']], ['Producto', 'Producto', D.productos.filter(p => p.Categoria !== 'Insumo').map(p => p.Nombre)],
+        ['Cantidad', 'Cantidad', 'number'], ['ValorUnit', 'Valor unitario (compra)', 'number'],
+        ['UnidadNegocio', 'Unidad de negocio', unidades()], ['Nota', 'Nota']]) +
+      '<h3>Inventario de cosecha</h3>' + tabla(['Producto', 'Existencia', 'Precio'], venta.map(p => [esc(p.Nombre),
+        '<span class="' + (p.Stock <= Number(p.StockMin) ? 'bajo' : '') + '">' + p.Stock + ' ' + esc(p.Unidad) + '</span>', plata(p.Precio)]));
   },
   Cultivos() {
     const nombres = D.cultivos.map(c => c.UnidadNegocio + ' #' + c.Lote);
@@ -397,8 +414,7 @@ function inventarios() {
     '<h3>Corregir ingresos</h3>' + tabla(['Fecha', 'Insumo', 'Cantidad', 'Valor unitario', ''], ingresos.map((m, i) => [m.Fecha, esc(m.Producto),
       '<input id="ec' + i + '" type="number" step="any" value="' + m.Cantidad + '" style="width:80px">',
       '<input id="ev' + i + '" type="number" step="any" value="' + m.ValorUnit + '" style="width:90px">',
-      '<button data-editar-ingreso="' + esc(m.ID) + '" data-fila="' + i + '">Guardar</button>'])) +
-    '<h3>Inventario de cosecha</h3>' + tabla(['Producto', 'Existencia', 'Precio'], D.productos.filter(p => p.Categoria !== 'Insumo').map(p => [esc(p.Nombre), cant(p), plata(p.Precio)]));
+      '<button data-editar-ingreso="' + esc(m.ID) + '" data-fila="' + i + '">Guardar</button>']));
 }
 
 function pintar() {
