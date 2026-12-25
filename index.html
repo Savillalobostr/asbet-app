@@ -120,7 +120,7 @@
 <dialog id="mensaje"><p></p><button onclick="this.closest('dialog').close()">Aceptar</button></dialog>
 
 <script>
-let D, vista = 'Vender', carrito = {}, ocupado = false, desde = '', hasta = '', cliente = '', editando = '';
+let D, vista = 'Vender', carrito = {}, ocupado = false, desde = '', hasta = '', cliente = '', editando = '', modo = 'ingreso';
 const PRES = { 'Unidad': ['und', 1], 'Kilogramo': ['kg', 1], 'Libra': ['lb', 1], 'Gramo': ['g', 1], 'Litro': ['L', 1], 'Mililitro': ['ml', 1], 'Galón': ['galón', 1], 'Metro': ['m', 1], 'Tonelada': ['kg', 1000], 'Bulto x 50 kg': ['kg', 50], 'Bulto x 40 kg': ['kg', 40], 'Bulto x 25 kg': ['kg', 25], 'Bulto x 20 kg': ['kg', 20], 'Bulto x 10 kg': ['kg', 10], 'Rollo x 500 m': ['m', 500], 'Sobre x 1000': ['und', 1000], 'Jornal': ['jornal', 1], 'Factura': ['factura', 1] };
 // Equivalencias hacia la unidad en que está el inventario (libra = 500 g)
 const MEDIDAS = { kg: { g: 0.001, kg: 1, lb: 0.5 }, g: { g: 1, kg: 1000 }, lb: { g: 0.002, lb: 1, kg: 2 }, L: { ml: 0.001, L: 1 }, ml: { ml: 1, L: 1000 }, 'galón': { ml: 1 / 3785, L: 1 / 3.785, 'galón': 1 } };
@@ -186,7 +186,7 @@ function aplicar({ nombre, d, fecha }) {
   if (nombre === 'cultivo') D.cultivos = D.cultivos.filter(c => c.UnidadNegocio !== d.UnidadNegocio || String(c.Lote) !== d.Lote).concat(d);
   if (nombre === 'trabajo') {
     D.actividades.push({ Fecha: d.Fecha, UnidadNegocio: d.UnidadNegocio, Lote: d.Lote, Actividad: d.Actividad, Estado: 'Hecha', ManoObra: d.ManoObra, OtrosCostos: d.OtrosCostos });
-    d.insumos.forEach(i => { const p = buscar(i.n); linea('Salida', p, i.cant, Number(p.Costo), { UnidadNegocio: d.UnidadNegocio, Lote: d.Lote }); p.Stock = Math.round(p.Stock * 1e6) / 1e6; });
+    d.insumos.forEach(i => { const p = buscar(i.n); linea('Salida', p, i.cant, Number(p.Costo), { UnidadNegocio: d.UnidadNegocio, Lote: d.Lote, Sistema: d.Sistema }); p.Stock = Math.round(p.Stock * 1e6) / 1e6; });
   }
   if (nombre === 'categoria' && !tipos().includes(d.Nombre)) {
     D.categorias = tipos().map(n => ({ Nombre: n === d.Anterior ? d.Nombre : n }));
@@ -317,7 +317,8 @@ const vistas = {
   },
   Almacén() {
     const insumos = D.productos.filter(p => p.Categoria === 'Insumo').map(p => p.Nombre);
-    return '<h3>Ingreso de insumos</h3>' + formulario('insumo', 'Guardar ingreso', [
+    if (modo === 'salida') return botonesModo() + salidaInsumos();
+    return botonesModo() + '<h3>Ingreso de insumos</h3>' + formulario('insumo', 'Guardar ingreso', [
         ['Fecha', 'Fecha', 'date', D.hoy], ['Sistema', 'Sistema productivo', SISTEMAS], ['Nombre', 'Insumo', [''].concat(insumos)], ['Nuevo', 'Nuevo insumo'],
         ['Tipo', 'Categoría', [''].concat(tipos())], ['Presentacion', 'Presentación', Object.keys(PRES)], ['StockMin', 'Stock mínimo (unidad de compra)', 'number', 5], ['Cantidad', 'Cantidad', 'number'], ['Costo', 'Costo por presentación', 'number'], ['Nota', 'Observaciones']],
         '<p id="conv"></p>') + '<h3>Categoría y sistema de un insumo registrado</h3>' + formulario('ajustar', 'Guardar', [['Nombre', 'Insumo', insumos], ['Tipo', 'Categoría', [''].concat(tipos())], ['Sistema', 'Sistema productivo', [''].concat(SISTEMAS)]]) + '<h3>Lista de categorías</h3>' + formulario('categoria', 'Guardar en la lista', [['Anterior', 'Cambiar esta (o vacío para nueva)', [''].concat(tipos())], ['Nombre', 'Nombre de la categoría']]) + '<h3>Producto nuevo</h3>' + formulario('producto', 'Guardar producto', [
@@ -420,6 +421,21 @@ function inventarios() {
       '<button data-editar-ingreso="' + esc(m.ID) + '" data-fila="' + i + '">Guardar</button>']));
 }
 
+const botonesModo = () => '<p>' + [['ingreso', 'Ingreso de producto'], ['salida', 'Salida de producto']].map(([m, t]) =>
+  '<button data-modo="' + m + '" style="margin-right:6px' + (modo === m ? '' : ';background:#fff;color:#1f4d3a') + '">' + t + '</button>').join('') + '</p>';
+function salidaInsumos() {
+  const lista = n => n.map(x => '<option>' + esc(x) + '</option>').join('');
+  const salidas = D.movimientos.filter(m => m.Tipo === 'Salida').reverse().slice(0, 20);
+  return '<h3>Salida de insumos</h3><form data-accion="trabajo" data-salida><label>Fecha<input name="Fecha" type="date" value="' + D.hoy + '"></label>' +
+    '<label>Sistema productivo<select name="Sistema">' + lista(SISTEMAS) + '</select></label><label>Unidad de negocio<select name="UnidadNegocio">' + lista(delSistema('Agrícola')) + '</select></label>' +
+    '<label>Siembra o camada N°<input name="Lote"></label><label>Actividad<select name="Labor">' + lista(labores()) + '</select></label>' +
+    '<div><span>Productos que salen</span>' + filaInsumo() + '<button type="button" id="mas">+ Otro producto</button></div>' +
+    '<label>Horas trabajadas<input name="Horas" type="number" step="any" min="0"></label><label>Valor del jornal de 8 horas ($)<input name="ValorJornal" type="number" min="0"></label>' +
+    '<label>Otros costos ($)<input name="OtrosCostos" type="number" min="0"></label><label>Observaciones<input name="Nota"></label><button>Guardar salida</button></form>' +
+    '<h3>Últimas salidas</h3>' + tabla(['Fecha', 'Producto', 'Cantidad', 'Destino', 'Valor'], salidas.map(m => [m.Fecha, esc(m.Producto),
+      Number(m.Cantidad).toLocaleString('es-CO') + ' ' + esc((buscar(m.Producto) || {}).Unidad), esc(m.UnidadNegocio + (m.Lote ? ' #' + m.Lote : '')), plata(m.Total)]));
+}
+
 function pintar() {
   $('nav').innerHTML = Object.keys(vistas).map(v => '<button class="' + (v === vista ? 'on' : '') + '" data-vista="' + v + '">' + v + '</button>').join('');
   $('main').innerHTML = vistas[vista]();
@@ -429,6 +445,7 @@ document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   const d = b.dataset;
   if (d.vista) vista = d.vista;
+  else if (d.modo) modo = d.modo;
   else if (d.add) { if (!(d.add in carrito)) carrito[d.add] = 0; pintar(); return $('[data-cant="' + d.add + '"]').focus(); }
   else if (b.id === 'cancelar') { carrito = {}; cliente = editando = ''; }
   else if (b.id === 'mas') return b.before(b.previousElementSibling.cloneNode(true));
@@ -481,7 +498,7 @@ document.addEventListener('change', e => {
     um.innerHTML = u ? medidas(u).map(m => '<option' + (m === u ? ' selected' : '') + '>' + esc(m) + '</option>').join('') : '';
   }
   if (t.closest('.insumo')) valorFila(t.closest('.insumo'));
-  if (t.name === 'Sistema' && f.dataset.accion === 'programar') f.UnidadNegocio.innerHTML = delSistema(t.value).map(n => '<option>' + esc(n) + '</option>').join('');
+  if (t.name === 'Sistema' && (f.dataset.accion === 'programar' || 'salida' in f.dataset)) f.UnidadNegocio.innerHTML = delSistema(t.value).map(n => '<option>' + esc(n) + '</option>').join('');
   if (f && f.dataset.accion === 'insumo') {
     const [u, k] = PRES[f.Presentacion.value];
     $('#conv').textContent = 'Entra: ' + (f.Cantidad.value * k) + ' ' + u + '. Costo total: ' + plata(f.Cantidad.value * f.Costo.value);
@@ -529,8 +546,9 @@ document.addEventListener('submit', e => {
     d.animales = [...f.querySelectorAll('.ani:checked')].map(x => x.value);
   }
   if (accion === 'trabajo') {
-    const c = D.cultivos.find(x => x.UnidadNegocio + ' #' + x.Lote === d.Cultivo);
-    Object.assign(d, { UnidadNegocio: c.UnidadNegocio, Lote: String(c.Lote), Actividad: d.Labor + (d.Nota ? ': ' + d.Nota : ''), ManoObra: Math.round((Number(d.Horas) || 0) / 8 * (Number(d.ValorJornal) || 0)), insumos: leerInsumos(f) });
+    const c = d.Cultivo ? D.cultivos.find(x => x.UnidadNegocio + ' #' + x.Lote === d.Cultivo) : d;
+    if (!c.Lote && D.cultivos.some(x => x.UnidadNegocio === c.UnidadNegocio)) return aviso('Escriba el número de siembra');
+    Object.assign(d, { UnidadNegocio: c.UnidadNegocio, Lote: String(c.Lote || ''), Actividad: d.Labor + (d.Nota ? ': ' + d.Nota : ''), ManoObra: Math.round((Number(d.Horas) || 0) / 8 * (Number(d.ValorJornal) || 0)), insumos: leerInsumos(f) });
     const falta = d.insumos.find(i => i.cant > buscar(i.n).Stock + 1e-9);
     if (falta) return mensaje('No hay suficiente ' + falta.n + '. Disponible: ' + buscar(falta.n).Stock + ' ' + buscar(falta.n).Unidad);
     if (!d.insumos.length && !d.ManoObra && !Number(d.OtrosCostos)) return aviso('Escriba un insumo, jornal u otro costo');
