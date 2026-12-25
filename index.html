@@ -182,7 +182,7 @@ function aplicar({ nombre, d, fecha }) {
   if (nombre === 'venta' && d.reemplaza) anula(d.reemplaza);
   if (nombre === 'completar') D.actividades.filter(a => a.ID === d.ID).forEach(a => a.Estado = 'Hecha');
   if (nombre === 'insumo' && !buscar(d.Nombre)) D.productos.push({ Nombre: d.Nombre, Categoria: 'Insumo', Unidad: d.Unidad, Precio: 0, Costo: d.ValorUnit, StockMin: d.StockMin, Stock: 0 });
-  if (nombre === 'insumo') linea('Ingreso', buscar(d.Nombre), d.Cantidad, d.ValorUnit);
+  if (nombre === 'insumo') { buscar(d.Nombre).Sistema = d.Sistema; linea('Ingreso', buscar(d.Nombre), d.Cantidad, d.ValorUnit, { Sistema: d.Sistema }); }
   if (nombre === 'cultivo') D.cultivos = D.cultivos.filter(c => c.UnidadNegocio !== d.UnidadNegocio || String(c.Lote) !== d.Lote).concat(d);
   if (nombre === 'trabajo') {
     D.actividades.push({ Fecha: d.Fecha, UnidadNegocio: d.UnidadNegocio, Lote: d.Lote, Actividad: d.Actividad, Estado: 'Hecha', ManoObra: d.ManoObra, OtrosCostos: d.OtrosCostos });
@@ -320,7 +320,7 @@ const vistas = {
     return '<h3>Ingreso de insumos</h3>' + formulario('insumo', 'Guardar ingreso', [
         ['Fecha', 'Fecha', 'date', D.hoy], ['Sistema', 'Sistema productivo', SISTEMAS], ['Nombre', 'Insumo', [''].concat(insumos)], ['Nuevo', 'Nuevo insumo'],
         ['Tipo', 'Categoría', [''].concat(tipos())], ['Presentacion', 'Presentación', Object.keys(PRES)], ['StockMin', 'Stock mínimo (unidad de compra)', 'number', 5], ['Cantidad', 'Cantidad', 'number'], ['Costo', 'Costo por presentación', 'number'], ['Nota', 'Observaciones']],
-        '<p id="conv"></p>') + '<h3>Categoría de un insumo registrado</h3>' + formulario('ajustar', 'Guardar categoría', [['Nombre', 'Insumo', insumos], ['Tipo', 'Categoría', tipos()]]) + '<h3>Lista de categorías</h3>' + formulario('categoria', 'Guardar en la lista', [['Anterior', 'Cambiar esta (o vacío para nueva)', [''].concat(tipos())], ['Nombre', 'Nombre de la categoría']]) + '<h3>Producto nuevo</h3>' + formulario('producto', 'Guardar producto', [
+        '<p id="conv"></p>') + '<h3>Categoría y sistema de un insumo registrado</h3>' + formulario('ajustar', 'Guardar', [['Nombre', 'Insumo', insumos], ['Tipo', 'Categoría', [''].concat(tipos())], ['Sistema', 'Sistema productivo', [''].concat(SISTEMAS)]]) + '<h3>Lista de categorías</h3>' + formulario('categoria', 'Guardar en la lista', [['Anterior', 'Cambiar esta (o vacío para nueva)', [''].concat(tipos())], ['Nombre', 'Nombre de la categoría']]) + '<h3>Producto nuevo</h3>' + formulario('producto', 'Guardar producto', [
         ['Nombre', 'Nombre'], ['Categoria', 'Categoría', ['Venta', 'Insumo']], ['Unidad', 'Medida', ['kg', 'und', 'bulto', 'L', 'g', 'cubeta']],
         ['Costo', 'Costo', 'number'], ['StockMin', 'Stock mínimo', 'number'],
         ['UnidadNegocio', 'Unidad de negocio', unidades()]]) +
@@ -406,12 +406,15 @@ function detalle(enRango) {
 function inventarios() {
   const ins = D.productos.filter(p => p.Categoria === 'Insumo'), val = p => p.Stock * Number(p.Costo), cat = {};
   ins.forEach(p => cat[p.Tipo || 'Sin categoría'] = (cat[p.Tipo || 'Sin categoría'] || 0) + val(p));
+  const sis = {};
+  ins.forEach(p => sis[p.Sistema || 'Sin asignar'] = (sis[p.Sistema || 'Sin asignar'] || 0) + val(p));
   const cant = p => '<span class="' + (p.Stock <= Number(p.StockMin) ? 'bajo' : '') + '">' + p.Stock + ' ' + esc(p.Unidad) + '</span>';
   const ingresos = D.movimientos.filter(m => m.Tipo === 'Ingreso' && m.ID && ins.some(p => p.Nombre === m.Producto)).reverse().slice(0, 20);
   return '<h3>Inventario de insumos: ' + plata(ins.reduce((t, p) => t + val(p), 0)) + '</h3>' +
+    tabla(['Sistema productivo', 'Valor'], Object.entries(sis).map(([k, v]) => [esc(k), plata(v)])) +
     tabla(['Categoría', 'Valor'], Object.entries(cat).map(([k, v]) => [esc(k), plata(v)])) +
-    tabla(['Insumo', 'Categoría', 'Existencia', 'Valor'], ins.map(p => [esc(p.Nombre), esc(p.Tipo), cant(p), plata(val(p))])) +
-    '<h3>Corregir ingresos</h3>' + tabla(['Fecha', 'Insumo', 'Cantidad', 'Valor unitario', ''], ingresos.map((m, i) => [m.Fecha, esc(m.Producto),
+    tabla(['Insumo', 'Sistema', 'Categoría', 'Existencia', 'Valor'], ins.map(p => [esc(p.Nombre), esc(p.Sistema), esc(p.Tipo), cant(p), plata(val(p))])) +
+    '<h3>Corregir ingresos</h3>' + tabla(['Fecha', 'Insumo', 'Sistema', 'Cantidad', 'Valor unitario', ''], ingresos.map((m, i) => [m.Fecha, esc(m.Producto), esc(m.Sistema),
       '<input id="ec' + i + '" type="number" step="any" value="' + m.Cantidad + '" style="width:80px">',
       '<input id="ev' + i + '" type="number" step="any" value="' + m.ValorUnit + '" style="width:90px">',
       '<button data-editar-ingreso="' + esc(m.ID) + '" data-fila="' + i + '">Guardar</button>']));
@@ -532,6 +535,7 @@ document.addEventListener('submit', e => {
     if (falta) return mensaje('No hay suficiente ' + falta.n + '. Disponible: ' + buscar(falta.n).Stock + ' ' + buscar(falta.n).Unidad);
     if (!d.insumos.length && !d.ManoObra && !Number(d.OtrosCostos)) return aviso('Escriba un insumo, jornal u otro costo');
   }
+  if (accion === 'ajustar') Object.keys(d).forEach(k => { if (!d[k]) delete d[k]; }); // vacío = no cambiar
   enviar(accion, d);
 });
 
