@@ -110,6 +110,9 @@
     main { padding-bottom: 120px; }
     #aviso { bottom: 110px; }
   }
+  .pedido { color: #1559b7; font-weight: 700; }
+  .pagos .azul { background: #1559b7; flex-basis: 100%; }
+  form[data-accion=completar] > label:first-child, form > div { grid-column: 1 / -1; }
 </style>
 </head>
 <body>
@@ -120,13 +123,18 @@
 <dialog id="mensaje"><p></p><button onclick="this.closest('dialog').close()">Aceptar</button></dialog>
 
 <script>
-let D, vista = 'Vender', carrito = {}, ocupado = false, desde = '', hasta = '', cliente = '', editando = '', modo = 'ingreso';
+let D, vista = 'Vender', carrito = {}, ocupado = false, desde = '', hasta = '', cliente = '', editando = '', modo = 'ingreso', entrega = '';
 const PRES = { 'Unidad': ['und', 1], 'Kilogramo': ['kg', 1], 'Libra': ['lb', 1], 'Gramo': ['g', 1], 'Litro': ['L', 1], 'Mililitro': ['ml', 1], 'Galón': ['galón', 1], 'Metro': ['m', 1], 'Tonelada': ['kg', 1000], 'Bulto x 50 kg': ['kg', 50], 'Bulto x 40 kg': ['kg', 40], 'Bulto x 25 kg': ['kg', 25], 'Bulto x 20 kg': ['kg', 20], 'Bulto x 10 kg': ['kg', 10], 'Rollo x 500 m': ['m', 500], 'Sobre x 1000': ['und', 1000], 'Jornal': ['jornal', 1], 'Factura': ['factura', 1] };
 // Equivalencias hacia la unidad en que está el inventario (libra = 500 g)
 const MEDIDAS = { kg: { g: 0.001, kg: 1, lb: 0.5 }, g: { g: 1, kg: 1000 }, lb: { g: 0.002, lb: 1, kg: 2 }, L: { ml: 0.001, L: 1 }, ml: { ml: 1, L: 1000 }, 'galón': { ml: 1 / 3785, L: 1 / 3.785, 'galón': 1 } };
 const medidas = u => Object.keys(MEDIDAS[u] || { [u]: 1 });
 const insumosInv = () => D.productos.filter(p => p.Categoria === 'Insumo').map(p => p.Nombre);
-const filaInsumo = () => '<div class="insumo"><select class="ins">' + [''].concat(insumosInv()).map(n => '<option>' + esc(n) + '</option>').join('') + '</select><input class="usado" type="number" step="any" min="0" placeholder="Cantidad"><select class="um"></select><small class="info"></small></div>';
+const opciones = (cat, n) => [''].concat(D.productos.filter(p => p.Categoria === 'Insumo' && (!cat || p.Tipo === cat)).map(p => p.Nombre))
+  .map(x => '<option' + (x === n ? ' selected' : '') + '>' + esc(x) + '</option>').join('');
+const filaInsumo = (n = '', cant = '') => '<div class="insumo"><select class="ins">' + opciones('', n) + '</select><input class="usado" type="number" step="any" min="0" placeholder="Cantidad" value="' + cant + '"><select class="um">' +
+  (n && buscar(n) ? medidas(buscar(n).Unidad).map(m => '<option' + (m === buscar(n).Unidad ? ' selected' : '') + '>' + esc(m) + '</option>').join('') : '') + '</select><small class="info"></small></div>';
+const plan = a => { try { return JSON.parse((a && a.Plan) || '[]'); } catch (e) { return []; } };
+const filasPlan = a => plan(a).length ? plan(a).map(i => filaInsumo(i.n, i.cant)).join('') : filaInsumo();
 function valorFila(x) {
   const n = x.querySelector('.ins').value;
   if (!n) return x.querySelector('.info').textContent = '';
@@ -175,7 +183,7 @@ const fechaHoy = () => new Date().toLocaleDateString('en-CA');
 function aplicar({ nombre, d, fecha }) {
   const linea = (tipo, p, cant, valor, mas) => {
     D.movimientos.push(Object.assign({ Fecha: fecha, Tipo: tipo, Producto: p.Nombre, Cantidad: cant, ValorUnit: valor, Total: cant * valor, UnidadNegocio: p.UnidadNegocio }, mas));
-    p.Stock += (tipo === 'Venta' || tipo === 'Salida' ? -1 : 1) * cant;
+    p.Stock += (tipo === 'Pedido' ? 0 : tipo === 'Venta' || tipo === 'Salida' ? -1 : 1) * cant;
   };
   const anula = id => D.movimientos.filter(m => m.ID === id && m.Tipo === 'Venta').forEach(m => { m.Tipo = 'Anulada'; buscar(m.Producto).Stock += Number(m.Cantidad); });
   if (nombre === 'anular') anula(d.ID);
@@ -193,8 +201,13 @@ function aplicar({ nombre, d, fecha }) {
     if (!d.Anterior) D.categorias.push({ Nombre: d.Nombre });
     else D.productos.forEach(p => { if (p.Tipo === d.Anterior) p.Tipo = d.Nombre; });
   }
-  if (nombre === 'venta') d.items.forEach(i => linea('Venta', buscar(i.nombre), i.cant, Number(buscar(i.nombre).Precio),
-    { ID: d.id, Hora: d.hora, Pago: d.pago, Cliente: d.cliente, FechaPago: d.pago === 'Debe' ? '' : fecha }));
+  if (nombre === 'entregar') D.movimientos.filter(m => m.ID === d.ID && m.Tipo === 'Pedido').forEach(m => {
+    if (d.pago === 'Cancelar') return m.Tipo = 'Anulada';
+    Object.assign(m, { Tipo: 'Venta', Fecha: fecha, Pago: d.pago, FechaPago: d.pago === 'Debe' ? '' : fecha });
+    buscar(m.Producto).Stock -= Number(m.Cantidad);
+  });
+  if (nombre === 'venta') d.items.forEach(i => linea(d.pago === 'Programada' ? 'Pedido' : 'Venta', buscar(i.nombre), i.cant, Number(buscar(i.nombre).Precio),
+    { ID: d.id, Hora: d.hora, Pago: d.pago, Cliente: d.cliente, FechaPago: d.pago === 'Debe' || d.pago === 'Programada' ? '' : fecha, Fecha: d.pago === 'Programada' ? d.entrega : fecha }));
   if (nombre === 'pagar') D.movimientos.filter(m => m.ID === d.ID).forEach(m => { m.Pago = d.pago; m.FechaPago = fecha; });
   if (nombre === 'movimiento' && buscar(d.Producto)) linea(d.Tipo, buscar(d.Producto), Number(d.Cantidad), Number(d.ValorUnit || buscar(d.Producto).Costo), { UnidadNegocio: d.UnidadNegocio });
   if (nombre === 'ajustar' && buscar(d.Nombre)) Object.assign(buscar(d.Nombre), d);
@@ -277,7 +290,8 @@ function resumen() {
     '<input class="cant" type="number" min="0" placeholder="0" data-cant="' + esc(n) + '" value="' + (c || '') + '" inputmode="' + (ENTEROS.includes(n) ? 'numeric" step="1"' : 'decimal" step="0.1"') + '>',
     '<b>' + plata(valor(n, c)) + '</b>', '<button data-quitar="' + esc(n) + '">✕</button>'])) +
     '<div class="barra"><span id="total">Total a pagar ' + totalVenta() + '</span></div><div class="pagos"><input id="cliente" placeholder="Cliente (obligatorio si debe)" value="' + esc(cliente) + '">' +
-    MEDIOS.concat('Debe').map(m => '<button data-pago="' + m + '"' + (m === 'Debe' ? ' class="debe"' : '') + '>' + m + '</button>').join('') + '</div>';
+    MEDIOS.concat('Debe').map(m => '<button data-pago="' + m + '"' + (m === 'Debe' ? ' class="debe"' : '') + '>' + m + '</button>').join('') +
+    '<label style="flex:1 1 100%">Fecha de entrega (pedido)<input id="entrega" type="date" value="' + (entrega || D.hoy) + '"></label><button data-pago="Programada" class="azul">Programar venta</button></div>';
 }
 
 const vistas = {
@@ -298,7 +312,7 @@ const vistas = {
     const suma = l => plata(l.reduce((t, v) => t + v.total, 0));
     const deudas = lista.filter(v => v.pago === 'Debe');
     lista.sort((a, b) => (b.pago === 'Debe') - (a.pago === 'Debe'));
-    return '<h3>Vendido hoy: ' + suma(lista.filter(v => v.fecha === D.hoy)) + '</h3><p>Recibido hoy: ' +
+    return pedidos() + '<h3>Vendido hoy: ' + suma(lista.filter(v => v.fecha === D.hoy)) + '</h3><p>Recibido hoy: ' +
       MEDIOS.map(m => m + ' ' + suma(lista.filter(v => v.pago === m && v.fechaPago === D.hoy))).join(', ') +
       '</p><p class="bajo">Por cobrar: ' + suma(deudas) + '</p>' +
       tabla(['Fecha', 'Cliente', 'Productos', 'Total', 'Pago'], lista.map((v, i) => {
@@ -355,16 +369,18 @@ const vistas = {
   Actividades() {
     const pend = D.actividades.filter(a => a.Estado !== 'Hecha').sort((a, b) => a.Fecha.localeCompare(b.Fecha));
     const nombre = a => a.Fecha + ' ' + a.UnidadNegocio + (a.Lote ? ' #' + a.Lote : '') + ': ' + a.Actividad;
-    const fila = filaInsumo();
+    const fila = filasPlan(pend[0]);
     return '<h3>Lista de actividades</h3>' + formulario('labor', 'Guardar actividad', [['Anterior', 'Cambiar esta (o vacío para nueva)', [''].concat((D.labores || []).map(l => l.Nombre))], ['Nombre', 'Nombre de la actividad']]) + '<h3>Programar</h3>' + formulario('programar', 'Programar', [
         ['Sistema', 'Sistema productivo', SISTEMAS], ['UnidadNegocio', 'Unidad de negocio', delSistema('Agrícola')], ['Lote', 'Siembra o camada N°'], ['Actividad', 'Actividad', labores()],
-        ['Fecha', 'Primera fecha', 'date', D.hoy], ['Cada', 'Repetir cada (días)', 'number', 7], ['Veces', 'Número de veces', 'number', 1]]) +
+        ['Fecha', 'Primera fecha', 'date', D.hoy], ['Cada', 'Repetir cada (días)', 'number', 7], ['Veces', 'Número de veces', 'number', 1]],
+        '<label>Categoría de productos<select name="Categoria">' + [''].concat(tipos()).map(t => '<option>' + esc(t) + '</option>').join('') + '</select></label>' +
+        '<div><span>Productos que se usarán</span>' + filaInsumo() + '<button type="button" id="mas">+ Otro producto</button></div>') +
       '<h3>Actividad realizada</h3>' + (pend.length ? '<form data-accion="completar"><label>Actividad<select name="ID">' + pend.map(a => '<option value="' + a.ID + '">' + esc(nombre(a)) + '</option>').join('') + '</select></label>' +
         '<div><span>Insumos usados</span>' + fila + '<button type="button" id="mas">+ Otro insumo</button></div>' +
         (D.animales.length ? '<div><span>Animales (el costo se reparte)</span>' + D.animales.map(x => '<label class="chk"><input type="checkbox" class="ani" value="' + esc(x.Codigo) + '">' + esc(x.Codigo) + '</label>').join('') + '</div>' : '') +
         '<label>Mano de obra ($)<input name="ManoObra" type="number"></label><label>Otros costos ($)<input name="OtrosCostos" type="number"></label><label>Nota<input name="Nota"></label><button>Marcar hecha</button></form>' : '<p>No hay pendientes.</p>') +
-      '<h3>Pendientes</h3>' + tabla(['Fecha', 'Unidad', 'Siembra/camada', 'Actividad'], pend.map(a => [
-        '<span class="' + (a.Fecha < D.hoy ? 'bajo' : '') + '">' + a.Fecha + '</span>', esc(a.UnidadNegocio), esc(a.Lote), esc(a.Actividad)]));
+      '<h3>Pendientes</h3>' + tabla(['Fecha', 'Unidad', 'Siembra/camada', 'Actividad', 'Productos previstos'], pend.map(a => [
+        '<span class="' + (a.Fecha < D.hoy ? 'bajo' : '') + '">' + a.Fecha + '</span>', esc(a.UnidadNegocio), esc(a.Lote), esc(a.Actividad), esc(a.Categoria) + plan(a).map(i => '<br>' + esc(i.n) + ': ' + i.cant + ' ' + esc((buscar(i.n) || {}).Unidad)).join('')]));
   },
   Costos() {
     const enRango = f => (!desde || f >= desde) && (!hasta || f <= hasta);
@@ -436,6 +452,21 @@ function salidaInsumos() {
       Number(m.Cantidad).toLocaleString('es-CO') + ' ' + esc((buscar(m.Producto) || {}).Unidad), esc(m.UnidadNegocio + (m.Lote ? ' #' + m.Lote : '')), plata(m.Total)]));
 }
 
+// Ventas programadas, en azul
+function pedidos() {
+  const g = {};
+  D.movimientos.filter(m => m.Tipo === 'Pedido').forEach(m => {
+    const v = g[m.ID] || (g[m.ID] = { id: m.ID, fecha: m.Fecha, cliente: m.Cliente, det: [], total: 0 });
+    v.det.push(esc(m.Producto) + ': ' + Number(m.Cantidad).toLocaleString('es-CO'));
+    v.total += Number(m.Total);
+  });
+  const l = Object.values(g).sort((a, b) => a.fecha.localeCompare(b.fecha));
+  const azul = t => '<span class="pedido">' + t + '</span>';
+  return !l.length ? '' : '<h3 class="pedido">Ventas programadas</h3>' + tabla(['Entrega', 'Cliente', 'Productos', 'Total', ''], l.map((v, i) => [
+    azul(v.fecha), azul(esc(v.cliente)), azul(v.det.join('<br>')), azul(plata(v.total)),
+    '<select id="ped' + i + '">' + MEDIOS.concat('Debe').map(m => '<option>' + m + '</option>').join('') + '</select> <button data-entregar="' + esc(v.id) + '" data-sel="ped' + i + '">Entregado</button> <button data-anular-pedido="' + esc(v.id) + '">Cancelar</button>']));
+}
+
 function pintar() {
   $('nav').innerHTML = Object.keys(vistas).map(v => '<button class="' + (v === vista ? 'on' : '') + '" data-vista="' + v + '">' + v + '</button>').join('');
   $('main').innerHTML = vistas[vista]();
@@ -446,9 +477,15 @@ document.addEventListener('click', e => {
   const d = b.dataset;
   if (d.vista) vista = d.vista;
   else if (d.modo) modo = d.modo;
+  else if (d.entregar) return enviar('entregar', { ID: d.entregar, pago: $('#' + d.sel).value });
+  else if (d.anularPedido) return confirm('¿Cancelar este pedido?') && enviar('entregar', { ID: d.anularPedido, pago: 'Cancelar' });
   else if (d.add) { if (!(d.add in carrito)) carrito[d.add] = 0; pintar(); return $('[data-cant="' + d.add + '"]').focus(); }
   else if (b.id === 'cancelar') { carrito = {}; cliente = editando = ''; }
-  else if (b.id === 'mas') return b.before(b.previousElementSibling.cloneNode(true));
+  else if (b.id === 'mas') {
+    const c = b.previousElementSibling.cloneNode(true);
+    c.querySelector('.ins').value = c.querySelector('.usado').value = c.querySelector('.um').innerHTML = c.querySelector('.info').textContent = '';
+    return b.before(c);
+  }
   else if (d.eliminar) return confirm('¿Eliminar esta venta?') && enviar('anular', { ID: d.eliminar });
   else if (d.editarIngreso) return enviar('editar', { ID: d.editarIngreso, Cantidad: $('#ec' + d.fila).value, ValorUnit: $('#ev' + d.fila).value });
   else if (d.editar) {
@@ -466,9 +503,9 @@ document.addEventListener('click', e => {
     const pago = d.pago;
     const items = Object.entries(carrito).filter(([, c]) => c > 0).map(([nombre, cant]) => ({ nombre, cant }));
     if (!items.length) return aviso('Escriba la cantidad de algún producto');
-    if (pago === 'Debe' && !cliente.trim()) { $('#cliente').focus(); return aviso('Escriba el nombre de quien debe'); }
+    if ((pago === 'Debe' || pago === 'Programada') && !cliente.trim()) { $('#cliente').focus(); return aviso('Escriba el nombre del cliente'); }
     const total = plata(items.reduce((t, i) => t + i.cant * Number(buscar(i.nombre).Precio), 0));
-    enviar('venta', { items, pago, cliente: cliente.trim(), reemplaza: editando }, () => { carrito = {}; cliente = editando = ''; mensaje('✅ Venta realizada y guardada por ' + total + ' (' + pago + ')'); });
+    enviar('venta', { items, pago, cliente: cliente.trim(), reemplaza: editando, entrega: $('#entrega').value }, () => { carrito = {}; cliente = editando = ''; entrega = ''; mensaje((pago === 'Programada' ? '✅ Venta programada por ' : '✅ Venta realizada y guardada por ') + total + ' (' + pago + ')'); });
     return;
   } else return;
   pintar();
@@ -477,6 +514,7 @@ document.addEventListener('click', e => {
 document.addEventListener('input', e => {
   const t = e.target, n = t.dataset.cant;
   if (t.id === 'cliente') cliente = t.value;
+  if (t.id === 'entrega') entrega = t.value;
   if (t.closest('.insumo')) return valorFila(t.closest('.insumo'));
   if (!n) return;
   if (ENTEROS.includes(n) && t.value && !Number.isInteger(Number(t.value))) t.value = Math.floor(t.value);
@@ -493,6 +531,13 @@ document.addEventListener('beforeinput', e => {
 });
 document.addEventListener('change', e => {
   const t = e.target, f = t.form;
+  if (t.name === 'Categoria' && f && f.dataset.accion === 'programar') f.querySelectorAll('.ins').forEach(x => { x.innerHTML = opciones(t.value); });
+  if (t.name === 'ID' && f && f.dataset.accion === 'completar') {
+    const mas = f.querySelector('#mas');
+    f.querySelectorAll('.insumo').forEach(x => x.remove());
+    mas.insertAdjacentHTML('beforebegin', filasPlan(D.actividades.find(a => a.ID === t.value)));
+    f.querySelectorAll('.insumo').forEach(valorFila);
+  }
   if (t.classList.contains('ins')) {
     const um = t.parentNode.querySelector('.um'), u = t.value && buscar(t.value).Unidad;
     um.innerHTML = u ? medidas(u).map(m => '<option' + (m === u ? ' selected' : '') + '>' + esc(m) + '</option>').join('') : '';
@@ -541,6 +586,7 @@ document.addEventListener('submit', e => {
     Object.assign(d, { Nombre: d.Nuevo.trim() || d.Nombre, Unidad: u, Cantidad: d.Cantidad * k, ValorUnit: d.Costo / k });
     if (!d.Nombre || !(d.Cantidad > 0) || !(d.ValorUnit > 0)) return aviso('Falta insumo, cantidad o costo');
   }
+  if (accion === 'programar') d.insumos = leerInsumos(f);
   if (accion === 'completar') {
     d.insumos = leerInsumos(f);
     d.animales = [...f.querySelectorAll('.ani:checked')].map(x => x.value);
