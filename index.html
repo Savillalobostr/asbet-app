@@ -377,18 +377,18 @@ const vistas = {
     const ver = pend.filter(a => (!fu || a.UnidadNegocio === fu) && (!fl || String(a.Lote) === fl));
     const filtro = (id, titulo, lista, v) => '<label style="display:inline-block;margin-right:8px">' + titulo + '<br><select id="' + id + '"><option value="">Todas</option>' +
       lista.map(x => '<option' + (x === v ? ' selected' : '') + '>' + esc(x) + '</option>').join('') + '</select></label>';
-    const filtros = '<h3>Filtrar pendientes</h3>' + filtro('fu', 'Unidad de negocio', unicos(pend.map(a => a.UnidadNegocio)), fu) +
+    const filtros = filtro('fu', 'Unidad de negocio', unicos(pend.map(a => a.UnidadNegocio)), fu) +
       filtro('fl', 'Siembra o camada', unicos(pend.filter(a => !fu || a.UnidadNegocio === fu).map(a => a.Lote)), fl);
     const fila = filasPlan(ver[0]);
     return '<h3>Lista de actividades</h3>' + formulario('labor', 'Guardar actividad', [['Anterior', 'Cambiar esta (o vacío para nueva)', [''].concat((D.labores || []).map(l => l.Nombre))], ['Nombre', 'Nombre de la actividad']]) + '<h3>Programar</h3>' + formulario('programar', 'Programar', [
         ['Sistema', 'Sistema productivo', SISTEMAS], ['UnidadNegocio', 'Unidad de negocio', delSistema('Agrícola')], ['Lote', 'Siembra o camada N°'], ['Actividad', 'Actividad', labores()],
         ['Fecha', 'Primera fecha', 'date', D.hoy], ['Cada', 'Repetir cada (días)', 'number', 7], ['Veces', 'Número de veces', 'number', 1]],
         '<div><span>Productos que se usarán</span>' + filaInsumo() + '<button type="button" id="mas">+ Otro producto</button></div>') +
-      filtros + '<h3>Actividad realizada</h3>' + (ver.length ? '<form data-accion="completar"><label>Actividad<select name="ID">' + ver.map(a => '<option value="' + a.ID + '">' + esc(nombre(a)) + '</option>').join('') + '</select></label>' +
+      '<h3>Actividad realizada</h3>' + (ver.length ? '<form data-accion="completar"><label>Actividad<select name="ID">' + ver.map(a => '<option value="' + a.ID + '">' + esc(nombre(a)) + '</option>').join('') + '</select></label>' +
         '<div><span>Insumos usados</span>' + fila + '<button type="button" id="mas">+ Otro insumo</button></div>' +
         (D.animales.length ? '<div><span>Animales (el costo se reparte)</span>' + D.animales.map(x => '<label class="chk"><input type="checkbox" class="ani" value="' + esc(x.Codigo) + '">' + esc(x.Codigo) + '</label>').join('') + '</div>' : '') +
         '<label>Mano de obra ($)<input name="ManoObra" type="number"></label><label>Otros costos ($)<input name="OtrosCostos" type="number"></label><label>Nota<input name="Nota"></label><button>Marcar hecha</button></form>' : '<p>No hay pendientes.</p>') +
-      '<h3>Pendientes</h3>' + tabla(['Fecha', 'Unidad', 'Siembra/camada', 'Actividad', 'Productos previstos'], ver.map(a => [
+      '<h3>Pendientes</h3>' + filtros + tabla(['Fecha', 'Unidad', 'Siembra/camada', 'Actividad', 'Productos previstos'], ver.map(a => [
         '<span class="' + (a.Fecha < D.hoy ? 'bajo' : '') + '">' + a.Fecha + '</span>', esc(a.UnidadNegocio), esc(a.Lote), esc(a.Actividad), esc(a.Categoria) + plan(a).map(i => '<br>' + esc(i.n) + ': ' + i.cant + ' ' + esc((buscar(i.n) || {}).Unidad)).join('')]));
   },
   Costos() {
